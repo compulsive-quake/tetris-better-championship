@@ -3,3 +3,5 @@ tools/
 re/
 *.log
 __pycache__/
+docs/steam/
+art/make_steam_logo.py
