@@ -4,7 +4,7 @@
 //
 //   [profile]
 //   name=X Hard Drop
-//   help=D-Pad Up/Down are not used.\n* X: Quick/Hard Drop.
+//   help=D-Pad Up/Down are not used.\n* X: Quick/Hard Drop. Y: Fast/Soft Drop.
 //   move_left=Left
 //   hard_drop=X
 //   hold=RB,LB

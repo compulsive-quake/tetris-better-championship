@@ -41,12 +41,12 @@ static void set_binds(Profile *p, const uint32_t (*b)[BINDS_PER_ACTION]) {
 
 void profile_init_x_hard_drop(Profile *p) {
     static const uint32_t b[ACTION_COUNT][BINDS_PER_ACTION] = {
-        {BTN_LEFT}, {BTN_RIGHT}, {BTN_X}, {0}, {BTN_A}, {BTN_B},
+        {BTN_LEFT}, {BTN_RIGHT}, {BTN_X}, {BTN_Y}, {BTN_A}, {BTN_B},
         {BTN_RB, BTN_LB}, {BTN_Y}, {BTN_LT}, {BTN_RT},
     };
     memset(p, 0, sizeof *p);
     wcscpy(p->name, L"X Hard Drop");
-    wcscpy(p->help, L"D-Pad Up/Down are not used.\n* X: Quick/Hard Drop. No Fast/Soft Drop.");
+    wcscpy(p->help, L"D-Pad Up/Down are not used.\n* X: Quick/Hard Drop. Y: Fast/Soft Drop.");
     set_binds(p, b);
 }
 

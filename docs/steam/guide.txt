@@ -1,0 +1,121 @@
+STEAM GUIDE: paste each part into the matching field.
+Images to upload in the guide editor: guide_logo.png (guide icon), ../controls.png, ../editor.png
+
+==================================================================== TITLE
+Custom Gamepad Layouts: X Hard Drop, Y Soft Drop, no D-Pad Up/Down (free mod)
+
+==================================================================== DESCRIPTION
+Tired of accidental hard drops from D-Pad Up? tetris-better is a free, open-source mod that adds your own gamepad presets to Options > Gamepad Controls, with an editor to make them. Works in local multiplayer too.
+
+==================================================================== CATEGORY
+Modding or Configuration
+
+==================================================================== SECTION 1 TITLE
+What it does
+
+==================================================================== SECTION 1 CONTENT
+[b]tetris-better[/b] adds [b]custom gamepad presets[/b] to [i]Options & Data > Options > Gamepad Controls[/i], right after One-Hand, plus a small editor to create them.
+
+[list]
+[*]Up to [b]7 custom presets[/b], each with its own name, help text and controller diagram in the game's menu
+[*]Any of the 12 buttons for any action, up to two buttons per action (the game's own limit)
+[*]Edits apply [b]while the game is running[/b]: save in the editor, reopen the Controls menu
+[*]In [b]local multiplayer[/b], every player can pick a custom preset on character select
+[*]Out of the box it adds one preset, [b]X Hard Drop[/b]:
+[/list]
+
+[table]
+[tr][th]Action[/th][th]Button[/th][/tr]
+[tr][td]Move left / right[/td][td]D-Pad Left / Right (and left stick)[/td][/tr]
+[tr][td]Quick / Hard Drop[/td][td][b]X[/b][/td][/tr]
+[tr][td]Fast / Soft Drop[/td][td][b]Y[/b][/td][/tr]
+[tr][td]D-Pad Up / Down[/td][td](none, no more accidental drops)[/td][/tr]
+[tr][td]Rotate left / right[/td][td]A / B[/td][/tr]
+[tr][td]Hold[/td][td]RB or LB[/td][/tr]
+[tr][td]Skills 1 / 2 / 3[/td][td]Y / LT / RT (skills are only used in Skill Battle)[/td][/tr]
+[/table]
+
+(Button names are Xbox names.)
+
+>>> INSERT IMAGE HERE: controls.png <<<
+
+==================================================================== SECTION 2 TITLE
+Install
+
+==================================================================== SECTION 2 CONTENT
+[olist]
+[*]Download [b]dinput8.dll[/b] and [b]tetris_better_editor.exe[/b] from the latest release:
+[url=https://github.com/compulsive-quake/tetris-better/releases/latest]github.com/compulsive-quake/tetris-better/releases/latest[/url]
+[*]Close the game. In Steam, right-click Puyo Puyo Tetris 2 > [i]Manage > Browse local files[/i], and copy [b]dinput8.dll[/b] into that folder (next to PuyoPuyoTetris2.exe).
+[*]Start the game and pick a preset in [i]Options & Data > Options > Gamepad Controls[/i].
+[/olist]
+
+That's it. Nothing else is installed and no game files are changed on disk.
+
+[h3]Making your own presets[/h3]
+Run [b]tetris_better_editor.exe[/b] (it can live anywhere; it finds the game through Steam).
+[list]
+[*][b]New[/b] starts from the Normal layout, [b]Duplicate[/b] copies the selected preset
+[*]Pick up to two buttons per action
+[*][b]Save[/b], then open Gamepad Controls in the game again: your presets show up after One-Hand, in the editor's order
+[/list]
+
+>>> INSERT IMAGE HERE: editor.png <<<
+
+The editor is not code-signed, so Windows SmartScreen may show "Windows protected your PC" the first time. Click [b]More info > Run anyway[/b].
+
+[h3]Uninstall[/h3]
+Switch to a built-in preset first, then delete [b]dinput8.dll[/b] (and [b]tetris_better_profiles.ini[/b]) from the game folder. If you skip the first step, your gamepad won't respond until you pick a preset again in Options.
+
+==================================================================== SECTION 3 TITLE
+Is it safe? Antivirus and download verification
+
+==================================================================== SECTION 3 CONTENT
+The mod is [b]open source[/b]: [url=https://github.com/compulsive-quake/tetris-better]github.com/compulsive-quake/tetris-better[/url]
+
+[list]
+[*]Releases are built by [b]GitHub Actions[/b] from the public source, not on anyone's PC, and carry a build attestation you can check with [i]gh attestation verify dinput8.dll --repo compulsive-quake/tetris-better[/i]
+[*]Each release links its [b]VirusTotal[/b] scans and SHA-256 checksums
+[*]The build is reproducible: building from source gives byte-identical files
+[/list]
+
+[b]Heads-up about Windows Defender:[/b] on VirusTotal, 1 of 70 engines (Microsoft) flags [b]dinput8.dll[/b] as [i]Trojan:Win32/Wacatac.C!ml[/i]. The "!ml" means it's a machine-learning guess, and it's a well-known false positive for unsigned game-mod DLLs: the DLL loads in place of a Windows one and changes the game's code in memory, which some malware also does. It has been reported to Microsoft as a false positive. If Defender quarantines the file, you can restore it in [i]Windows Security > Virus & threat protection > Protection history[/i], or build it yourself from source. The editor scans clean.
+
+==================================================================== SECTION 4 TITLE
+Will I get banned?
+
+==================================================================== SECTION 4 CONTENT
+[b]Very unlikely, but nobody can guarantee it. Using this mod is your choice and your risk.[/b]
+
+[list]
+[*][b]No anti-cheat:[/b] the game ships no Easy Anti-Cheat, BattlEye or similar. Its only protection is Steam's DRM wrapper, which prevents piracy and doesn't look for mods.
+[*][b]No VAC:[/b] Puyo Puyo Tetris 2 doesn't use Valve Anti-Cheat, so a VAC ban on your Steam profile isn't a realistic outcome.
+[*][b]What it changes:[/b] only which button does which action, on your own PC. Piece randomness, speed, timing and scores are untouched, nothing extra is sent online, and nothing is automated. It's functionally the same as remapping with Steam Input.
+[*][b]The one visible trace:[/b] with a custom preset selected, your controls-type number is beyond the normal presets. Players without the mod may see a blank preset name if the game shows yours.
+[/list]
+
+[b]Online play should be safe, but it's your call.[/b] SEGA runs the servers and could check things that can't be seen from the game files. For zero risk in online or ranked play, switch to a built-in preset and remove dinput8.dll before playing online, or use the mod offline only.
+
+[i]Unofficial fan mod, not affiliated with or endorsed by SEGA, Valve or The Tetris Company. Provided as is, without warranty. Use at your own discretion: the author is not responsible for any account suspension, ban or other consequence of using it.[/i]
+
+==================================================================== SECTION 5 TITLE
+FAQ and limitations
+
+==================================================================== SECTION 5 CONTENT
+[b]Which game version?[/b]
+The current Steam version (patch 1.34). If an update changes the game's code, the mod switches itself off instead of crashing and writes a note to tetris_better.log in the game folder.
+
+[b]Does it work with keyboard controls?[/b]
+No, it only adds gamepad presets. The game's PC Controls settings are unchanged.
+
+[b]Why does my preset change after I delete or reorder presets in the editor?[/b]
+The game remembers your choice by position in the list, so moving presets changes what a saved choice points to. A choice past the end of the list falls back to Normal.
+
+[b]Steam Deck / Linux (Proton)?[/b]
+Untested. Proton may need to be told to load the mod's DLL: set the game's launch options to
+[code]WINEDLLOVERRIDES="dinput8=n,b" %command%[/code]
+
+[b]Can I edit the presets by hand?[/b]
+Yes. They're stored in tetris_better_profiles.ini in the game folder, a plain text file. Format details are on the GitHub page.
+
+Questions, bugs or ideas: leave a comment here or open an issue on [url=https://github.com/compulsive-quake/tetris-better/issues]GitHub[/url].

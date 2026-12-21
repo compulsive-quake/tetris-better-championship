@@ -15,17 +15,17 @@ A Puyo Puyo Tetris 2 (Steam) mod that adds **custom gamepad presets** to
 > Worried about bans? See [Will I get banned?](#will-i-get-banned).
 
 Out of the box (no profiles file) there is one preset, **X Hard Drop**: the "Normal" layout,
-but D-Pad Up/Down do nothing.
+but D-Pad Up/Down do nothing. Hard drop moves to X and soft drop to Y.
 
 | Action | Button |
 |---|---|
 | Move left / right | D-Pad ← / → (and left stick) |
 | Quick / Hard Drop | **X** |
-| Fast / Soft Drop | *(none)* |
+| Fast / Soft Drop | **Y** |
 | D-Pad ↑ / ↓ | *(none)* |
 | Rotate left / right | A / B |
-| Hold | L / R |
-| Skill 1 / 2 / 3 | Y / L2 / R2 |
+| Hold | LB / RB |
+| Skill 1 / 2 / 3 | Y / LT / RT |
 
 The preset appears after "One-Hand" in the selector, with its own name, help text and controller
 diagram. It is saved like any other preset.
@@ -91,11 +91,11 @@ The file is plain UTF-8 text and can also be edited by hand:
 ```ini
 [profile]
 name=X Hard Drop
-help=D-Pad Up/Down are not used.\n* X: Quick/Hard Drop. No Fast/Soft Drop.
+help=D-Pad Up/Down are not used.\n* X: Quick/Hard Drop. Y: Fast/Soft Drop.
 move_left=Left
 move_right=Right
 hard_drop=X
-soft_drop=
+soft_drop=Y
 rotate_left=A
 rotate_right=B
 hold=RB,LB
