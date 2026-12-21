@@ -62,6 +62,13 @@ for game mods: it is a DLL that the game loads in place of a Windows one and tha
 game's code in memory, which is what some malware does too. The full source is in `src/`, and
 the build is reproducible: building from source gives byte-identical files to the release.
 
+At the time of v1.1.2, VirusTotal shows the editor clean and `dinput8.dll` flagged by 1 of 70
+engines: Microsoft's `Trojan:Win32/Wacatac.C!ml`. The `!ml` means a machine-learning guess, and
+that name is a well-known false positive for unsigned mod DLLs. Because Microsoft's engine is
+Windows Defender, Defender may quarantine the DLL. If it does, and you trust the build (see the
+attestation check above), restore it under Windows Security → Virus & threat protection →
+Protection history, or build it yourself.
+
 ## Custom profiles
 
 ![tetris-better profile editor](docs/editor.png)
