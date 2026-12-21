@@ -2,3 +2,4 @@ build/
 tools/
 re/
 *.log
+__pycache__/
