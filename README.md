@@ -69,6 +69,43 @@ Windows Defender, Defender may quarantine the DLL. If it does, and you trust the
 attestation check above), restore it under Windows Security → Virus & threat protection →
 Protection history, or build it yourself.
 
+## Championship (local multiplayer)
+
+A separate mod in the same repo: `xinput1_3.dll`. It works with or without `dinput8.dll`; copy it next to
+`PuyoPuyoTetris2.exe` the same way. Delete it to uninstall.
+
+Line up a list of games (say three Sprints, three Ultras, then a Marathon), play them in order with 2 to 4
+players, and crown a champion.
+
+1. In the main menus, press **View/Back** on a gamepad (or **F2**).
+2. Pick games on the left with **A**. Add the same one again to play it more than once (up to 20 games).
+   Press right to reorder (**A** picks up and drops) or remove (**X**). **LB** changes the number of
+   players and **RB** how many of them are CPUs.
+3. Press **START**. Everybody confirms characters and rules before each game, as usual.
+
+| Place | Trophy | Points |
+|---|---|---|
+| 1st | gold | 3 |
+| 2nd | silver | 2 |
+| 3rd | bronze | 1 |
+| 4th | 💩 | 0 |
+
+- After each game the trophy wall shows who placed where and everything won so far.
+- During games, each player's trophies and points are shown below their portrait and name.
+- After the last game, the most points wins. Ties go to whoever has more golds, then more silvers; if that
+  is equal too, the title is shared.
+- Players who tie in a game get the same trophy, like the game's own "1st" badges.
+- In battle modes, places are decided by sets, then rounds won, then who lasted longest in the final round,
+  then score.
+- Quitting a game or backing out of character select pauses the championship: play that game again, or end it.
+- The "Save 1P's replay?" question after the endless modes is skipped, so those replays are not saved.
+- The list is remembered in `championship.ini` in the game folder.
+
+Available: Versus, Fusion, Swap, Party, Big Bang, Sprint, Marathon, Ultra, Endless Puyo, Endless Fever and
+Tiny Puyo. Skill Battle is not included.
+
+Keyboard on the championship screens: arrows, Enter = A, Esc = B, X, Q/E = LB/RB, Space = START.
+
 ## Custom profiles
 
 ![tetris-better profile editor](docs/editor.png)

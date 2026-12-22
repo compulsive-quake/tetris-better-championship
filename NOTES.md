@@ -61,3 +61,31 @@ The row max goes from 17 to 18, so the selector gets value 18 = preset 9, which 
 format. Preset 9 is then handled by hooks on GetKeyMask, text lookup, the diagram/anim/name/help
 functions (temporarily presenting value 15 = Expert, then relabelling) and skill glyphs.
 The character-select picker's two wrap constants become 9.
+
+# Championship mod (`src/championship`, `xinput1_3.dll`)
+
+The game imports only `XInputEnable` from `xinput1_3.dll`, so a proxy of that DLL loads next to the `dinput8.dll`
+mod. Overlay: Direct2D paints a bitmap when something changes; a quad in a private `ID3DDeviceContextState`
+puts it on the back buffer in `Present`. Build with `-DCHAMP_DEV` for the test harness (`dev.cpp`): pipe
+`\\.\pipe\ppt2champ`, simulated pads, memory access, screenshots, speed-up, Steam stats blocked.
+
+| RVA | What |
+|---|---|
+| 0x461f0 | per-frame scene tick (hooked) |
+| 0x1d9e6dc / 0x1d9e6ec / 0x1d9e700 | current scene / return-stack top (i16) / stack |
+| 0x460a0 / 0x469d0 / 0x46a20 | request scene / push return scene / set next-scene slot |
+| scenes | 3 title, 5 menus, 8 character select + rules, 12 loading, 32 battle (4P), 33 Challenge (4P) |
+| 0x1d7e6c0 | match config: +0 type (1 versus, 6 multiplayer challenge), +8 rule |
+| 0x1d7e718 | player slots, stride 0xC0, +0 name |
+| 0x47370 / 0x46fd0 | set up a multiplayer Challenge / battle rule |
+| 0x2a71d0, 0x154e60, 0x1eb1218, 0x154e50 | rich presence and menu state the menus set before scene 8 |
+| rules | 1 Versus, 2 Swap, 3 Big Bang, 4 Party, 9 Fusion, 0 Fever, 10 Tiny, 11 Endless Puyo, 12 Marathon, 13 Sprint, 14 Ultra |
+| 0x1d9ee00 | match manager: +0x2e8 state, +0x30c sets needed, +0x310 rounds needed, +0x312 rounds[4], +0x31a sets[4]; vt+0x130 (i, 0) = player |
+| 0x1d9edf8 | same match manager, or in Fusion a `TetPuyo::Manager` (vtable 0x7e7ca0): fields 0x48 lower, 0x1d9ee00 null |
+| player | +0x58 state (4/5 winner, 7 out), +0x74 frame of the knock-out |
+| 0x31d170 | builds a ranking key (+4 score); comparators 0x31bc50 default, 0x31bce0 Marathon/Sprint, 0x31bd70 Ultra |
+| 0x2b0b80 | logical buttons of a player (hooked) |
+
+State 5 also appears briefly after every round, so "match over" needs state 5 *and* a player with enough sets.
+Menus read pads and keyboard below the logical layer; the overlay therefore withholds input at XInput and the
+window procedure.
