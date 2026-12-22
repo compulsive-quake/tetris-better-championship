@@ -339,7 +339,8 @@ bool canvas_init() {
     for (int i = 0; i < T * T; i++) {
         float d = 99, x = i % T + .5f, y = i / T + .5f;
         static const float c[5][2] = {{8, 8}, {24, 24}, {8, 40}, {40, 8}, {-8, 24}};
-        for (auto &q : c) { float e = hypotf(x - q[0], y - q[1]); if (e < d) d = e; }
+        for (auto &q : c) { float u = x - q[0], v = y - q[1], e = sqrtf(u * u + v * v); // not hypotf: Zig rounds a constant in it differently per machine, and builds must be identical
+            if (e < d) d = e; }
         float a = 5.5f - d; a = a < 0 ? 0 : a > 1 ? 1 : a;
         uint32_t v = (uint32_t)(a * 255);
         tile[i] = v << 24 | (v * 0xb0 / 255) << 16 | 0 << 8 | v * 0x3c / 255;
