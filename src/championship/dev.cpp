@@ -51,14 +51,20 @@ static BOOL WINAPI fast_qpc(LARGE_INTEGER *t) { // continuous when the speed cha
     ReleaseSRWLockExclusive(&l);
     return TRUE;
 }
-static SHORT WINAPI no_key(int) { return 0; } // the tester may be typing in another window
+static volatile LONG g_mouse_x = -5, g_mouse_y = -5, g_mouse_b; // the test's own pointer, window pixels
+static volatile LONG g_held_key;
+static SHORT WINAPI no_key(int k) { return (k == VK_LBUTTON && (g_mouse_b & 1)) || (k && k == g_held_key) ? (SHORT)0x8000 : 0; } // the tester may be typing in another window
+static BOOL WINAPI fake_cursor(POINT *p) { p->x = g_mouse_x; p->y = g_mouse_y; return ClientToScreen(g_hwnd, p); }
 static volatile LONG g_start = -1;
 static void iat(uint32_t rva, void *f) { DWORD o; VirtualProtect(RVA(rva), 8, PAGE_READWRITE, &o); *(void **)RVA(rva) = f; }
 
 void dev_tick() { // game main thread
     if (!g_hwnd) {
         EnumWindows(find_wnd, 0);
-        if (g_hwnd) { iat(IAT_FG, (void *)fake_wnd); iat(IAT_FOCUS, (void *)fake_wnd); iat(IAT_ACTIVE, (void *)fake_wnd); iat(IAT_QPC, (void *)fast_qpc); iat(IAT_KEY, (void *)no_key); iat(0x782270, (void *)fast_sleep); iat(0x782360, (void *)fast_sleepex); }
+        if (g_hwnd) { iat(IAT_FG, (void *)fake_wnd); iat(IAT_FOCUS, (void *)fake_wnd); iat(IAT_ACTIVE, (void *)fake_wnd); iat(IAT_QPC, (void *)fast_qpc); iat(IAT_KEY, (void *)no_key); iat(0x782270, (void *)fast_sleep); iat(0x782360, (void *)fast_sleepex);
+            void *real = (void *)GetProcAddress(GetModuleHandleW(L"user32"), "GetCursorPos");
+            for (uint32_t a = 0x782000; a < 0x783000; a += 8) if (*(void **)RVA(a) == real) { iat(a, (void *)fake_cursor); logf("dev: pointer at %x", a); }
+        }
     }
     if (g_start >= 0) { game_start(g_start & 255, g_start >> 8 & 255, g_start >> 16); g_start = -1; }
     block_steam_stats();
@@ -113,6 +119,8 @@ static DWORD WINAPI pipe_thread(void *) {
                 sprintf(out, g_call.state == 2 ? "%llx" : "timeout", (unsigned long long)g_call.ret);
                 g_call.state = 0;
             } else if (sscanf(in, "start %llu %llu %llu", &a[0], &a[1], &a[2]) == 3) g_start = (LONG)(a[0] | a[1] << 8 | a[2] << 16);
+            else if (sscanf(in, "mouse %llu %llu %llu", &a[0], &a[1], &a[2]) == 3) { g_mouse_x = (LONG)a[0]; g_mouse_y = (LONG)a[1]; g_mouse_b = (LONG)a[2]; }
+            else if (sscanf(in, "key %llu", &a[0]) == 1) g_held_key = (LONG)a[0];
             else if (sscanf(in, "speed %llu", &a[0]) == 1) g_speed = (LONG)a[0];
             else if (sscanf(in, "shot %259[^\n]", s) == 1) {
                 strcpy(g_dev_shot, s);
@@ -126,5 +134,43 @@ static DWORD WINAPI pipe_thread(void *) {
         CloseHandle(h);
     }
 }
-void dev_start() { CloseHandle(CreateThread(nullptr, 0, pipe_thread, nullptr, 0, nullptr)); }
+static LONG CALLBACK on_crash(EXCEPTION_POINTERS *e) { // where did it go wrong?
+    static volatile LONG n;
+    DWORD c = e->ExceptionRecord->ExceptionCode;
+    if ((c != 0xc0000005 && c != 0xc00000fd && c != 0xc0000374 && c != 0xc000001d && c != 0xc0000409) || InterlockedIncrement(&n) > 3) return EXCEPTION_CONTINUE_SEARCH;
+    HMODULE me = nullptr;
+    GetModuleHandleExW(6, (LPCWSTR)(void *)on_crash, &me);
+    CONTEXT *x = e->ContextRecord;
+    logf("CRASH %08lx at %p (exe+%llx, mod+%llx) address %llx | rax %llx rcx %llx rdx %llx r8 %llx rbx %llx rdi %llx rsi %llx", c, (void *)x->Rip, x->Rip - (uint64_t)g_base, x->Rip - (uint64_t)me,
+         (uint64_t)e->ExceptionRecord->ExceptionInformation[1], x->Rax, x->Rcx, x->Rdx, x->R8, x->Rbx, x->Rdi, x->Rsi);
+    uint64_t *sp = (uint64_t *)x->Rsp;
+    for (int i = 0, k = 0; i < 400 && k < 24 && readable(sp + i, 8); i++) {
+        HMODULE m = nullptr; wchar_t f[MAX_PATH] = L"";
+        if (sp[i] < 0x10000 || !GetModuleHandleExW(6, (LPCWSTR)sp[i], &m) || !m) continue;
+        GetModuleFileNameW(m, f, MAX_PATH);
+        const wchar_t *b = wcsrchr(f, L'\\');
+        logf("  +%x %ls+%llx", i * 8, b ? b + 1 : f, sp[i] - (uint64_t)m); k++;
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+// Test runs stay in the background: in this process nothing may activate a window or touch the real pointer.
+static LRESULT CALLBACK no_activate(int code, WPARAM w, LPARAM l) { return code == HCBT_ACTIVATE || code == HCBT_SETFOCUS ? 1 : CallNextHookEx(nullptr, code, w, l); }
+static BOOL WINAPI show_quietly(HWND h, int how) {
+    if (how == SW_HIDE) return ShowWindowAsync(h, how);
+    return SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+static void stub(const char *name, const void *code, int n) {
+    void *f = (void *)GetProcAddress(GetModuleHandleW(L"user32"), name);
+    DWORD old;
+    if (!f || !VirtualProtect(f, n, PAGE_EXECUTE_READWRITE, &old)) { logf("dev: %s not stubbed", name); return; }
+    memcpy(f, code, n); VirtualProtect(f, n, old, &old); FlushInstructionCache(GetCurrentProcess(), f, n);
+}
+static void stay_in_background() { // called on the main thread, before the game's own code runs
+    SetWindowsHookExW(WH_CBT, no_activate, nullptr, GetCurrentThreadId());
+    static const char *const off[] = {"SetForegroundWindow", "BringWindowToTop", "SetActiveWindow", "SetFocus", "SetCapture", "SetCursorPos", "ClipCursor", "SwitchToThisWindow"};
+    for (auto n : off) stub(n, "\xb8\x01\x00\x00\x00\xc3", 6); // return 1
+    uint8_t j[14] = {0xff, 0x25, 0, 0, 0, 0}; void *to = (void *)show_quietly; memcpy(j + 6, &to, 8);
+    stub("ShowWindow", j, 14);
+}
+void dev_start() { stay_in_background(); AddVectoredExceptionHandler(1, on_crash); CloseHandle(CreateThread(nullptr, 0, pipe_thread, nullptr, 0, nullptr)); }
 #endif

@@ -1,4 +1,6 @@
 #include "champ.h"
+#include "hook.h"
+#include "menu.h"
 #include <stdarg.h>
 
 uint8_t *g_base;
@@ -57,7 +59,7 @@ PROXY(DWORD, ERROR_DEVICE_NOT_CONNECTED, px_ord103, MAKEINTRESOURCEA(103), (DWOR
 static void write_abs_jmp(uint8_t *at, const void *target) {
     at[0] = 0xFF; at[1] = 0x25; memset(at + 2, 0, 4); memcpy(at + 6, &target, 8);
 }
-static void *hook(uint32_t rva, int steal, void *detour) {
+void *hook(uint32_t rva, int steal, void *detour) {
     uint8_t *site = RVA(rva), *t = (uint8_t *)VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!t) return nullptr;
     memcpy(t, site, steal);
@@ -69,11 +71,22 @@ static void *hook(uint32_t rva, int steal, void *detour) {
     FlushInstructionCache(GetCurrentProcess(), site, steal);
     return t;
 }
+uint8_t *near_alloc(size_t n) {
+    uint8_t *t = nullptr;
+    for (uint8_t *p = g_base - 0x10000; !t && p > g_base - 0x70000000; p -= 0x10000)
+        t = (uint8_t *)VirtualAlloc(p, n, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    return t;
+}
+void patch_code(uint32_t rva, const void *bytes, int n) {
+    DWORD old;
+    VirtualProtect(RVA(rva), n, PAGE_EXECUTE_READWRITE, &old);
+    memcpy(RVA(rva), bytes, n);
+    VirtualProtect(RVA(rva), n, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), RVA(rva), n);
+}
 // For sites with a relative jump soon after the start: steals only `steal` (>= 5) bytes through a stub within 2 GB.
 static void *hook_near(uint32_t rva, int steal, void *detour) {
-    uint8_t *site = RVA(rva), *t = nullptr;
-    for (uint8_t *p = g_base - 0x10000; !t && p > g_base - 0x70000000; p -= 0x10000)
-        t = (uint8_t *)VirtualAlloc(p, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    uint8_t *site = RVA(rva), *t = near_alloc(64);
     if (!t) return nullptr;
     write_abs_jmp(t, detour);
     memcpy(t + 16, site, steal);
@@ -97,6 +110,8 @@ static void *patch_ptr(void **slot, void *v) {
 // Input is read, and withheld from the game while one of our screens is open, where it enters the process:
 // XInput for pads, window messages for the keyboard and mouse.
 static volatile LONG g_pad_btn[4], g_key_btn; // BTN_* bits
+static volatile bool g_pad_last;               // the last button came from a pad, not the keyboard
+bool input_is_pad() { return g_pad_last; }
 static DWORD g_pad_at[4];
 static uint32_t from_xinput(const XINPUT_GAMEPAD &g) {
     static const uint16_t map[][2] = {{XINPUT_GAMEPAD_A, BTN_A}, {XINPUT_GAMEPAD_B, BTN_B}, {XINPUT_GAMEPAD_X, BTN_X}, {XINPUT_GAMEPAD_Y, BTN_Y},
@@ -111,8 +126,8 @@ static uint32_t from_xinput(const XINPUT_GAMEPAD &g) {
 static uint32_t from_key(WPARAM vk) {
     switch (vk) {
     case VK_UP: return BTN_UP; case VK_DOWN: return BTN_DOWN; case VK_LEFT: return BTN_LEFT; case VK_RIGHT: return BTN_RIGHT;
-    case VK_RETURN: return BTN_A; case VK_ESCAPE: case VK_BACK: return BTN_B; case VK_DELETE: case 'X': return BTN_X;
-    case VK_SPACE: return BTN_START; case 'Q': return BTN_LB; case 'E': return BTN_RB; case VK_F2: return BTN_VIEW;
+    case VK_RETURN: return BTN_A; case VK_ESCAPE: case VK_BACK: return BTN_B; case VK_DELETE: case 'X': return BTN_X; case 'S': return BTN_Y;
+    case VK_SPACE: return BTN_START; case 'Q': return BTN_LB; case 'E': return BTN_RB;
     }
     return 0;
 }
@@ -122,6 +137,7 @@ static DWORD WINAPI hk_GetState(DWORD i, XINPUT_STATE *s) {
     DWORD r = get_state(i, s);
     if (i < 4) {
         g_pad_btn[i] = r ? 0 : (LONG)from_xinput(s->Gamepad);
+        if (g_pad_btn[i]) g_pad_last = true;
         g_pad_at[i] = GetTickCount();
         if (!r && champ_blocks_input()) memset(&s->Gamepad, 0, sizeof s->Gamepad);
     }
@@ -162,7 +178,16 @@ static LRESULT CALLBACK hk_WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return m == WM_NCACTIVATE ? TRUE : 0;
 #endif
     if (m == WM_KEYUP || m == WM_SYSKEYUP) InterlockedAnd(&g_key_btn, ~(LONG)from_key(w));
-    if (m == WM_KEYDOWN) InterlockedOr(&g_key_btn, (LONG)from_key(w));
+    if (m == WM_KEYDOWN) { InterlockedOr(&g_key_btn, (LONG)from_key(w)); g_pad_last = false; }
+    if (m == WM_MOUSEMOVE || m == WM_LBUTTONDOWN || m == WM_LBUTTONUP || m == WM_RBUTTONDOWN) {
+        static LPARAM at;
+        if (m != WM_MOUSEMOVE || l != at) g_pad_last = false; // Windows repeats moves without movement
+        at = l;
+        RECT r;
+        if (GetClientRect(h, &r) && r.right > 0 && r.bottom > 0)
+            champ_mouse((short)LOWORD(l) * 1920.f / r.right, (short)HIWORD(l) * 1080.f / r.bottom,
+                        m == WM_LBUTTONDOWN ? MOUSE_DOWN : m == WM_LBUTTONUP ? MOUSE_UP : m == WM_RBUTTONDOWN ? MOUSE_RIGHT : MOUSE_MOVE);
+    }
     if (m == WM_KILLFOCUS) g_key_btn = 0;
     if (champ_blocks_input() && (m == WM_KEYDOWN || m == WM_CHAR)) return 0;
     if (champ_blocks_input() && m >= WM_LBUTTONDOWN && m <= WM_MOUSELAST) return 0;
@@ -263,6 +288,7 @@ static DWORD WINAPI init_thread(void *) {
     orig_ReadInput = (decltype(orig_ReadInput))hook_near(0x2b0b80, 10, (void *)hk_ReadInput);
     orig_KeyState = GetAsyncKeyState;
     patch_ptr((void **)RVA(0x7827a0), (void *)hk_KeyState);
+    if (!menu_install()) return 0;
     hook_present();
     logf("installed after %lu ms", GetTickCount() - t0);
     return 0;

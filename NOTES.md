@@ -67,7 +67,8 @@ The character-select picker's two wrap constants become 9.
 The game imports only `XInputEnable` from `xinput1_3.dll`, so a proxy of that DLL loads next to the `dinput8.dll`
 mod. Overlay: Direct2D paints a bitmap when something changes; a quad in a private `ID3DDeviceContextState`
 puts it on the back buffer in `Present`. Build with `-DCHAMP_DEV` for the test harness (`dev.cpp`): pipe
-`\\.\pipe\ppt2champ`, simulated pads, memory access, screenshots, speed-up, Steam stats blocked.
+`\\.\pipe\ppt2champ`, simulated pads, memory access, screenshots, speed-up, Steam stats blocked. That build also stays in the background:
+it never takes focus or the pointer.
 
 | RVA | What |
 |---|---|
@@ -85,6 +86,26 @@ puts it on the back buffer in `Present`. Build with `-DCHAMP_DEV` for the test h
 | player | +0x58 state (4/5 winner, 7 out), +0x74 frame of the knock-out |
 | 0x31d170 | builds a ranking key (+4 score); comparators 0x31bc50 default, 0x31bce0 Marathon/Sprint, 0x31bd70 Ultra |
 | 0x2b0b80 | logical buttons of a player (hooked) |
+
+## The panel in the Multiplayer menu (`menu.cpp`)
+
+The menu is a SurfRide layout (`SWIF` in `image/x64/raw/ui/ui_menu_<lang>.pac`, same structure in all 9 languages).
+It is edited in memory before the runtime objects are built: the upper row uses copies of the lower row's layers
+with their own picture and text; `lay_minnnade` gets an eighth panel and new positions and timings. The picture
+texture is replaced by a copy with pictures cut to the smaller shape, made on the GPU from the player's own file.
+
+| RVA | What |
+|---|---|
+| 0x394390 | loads a layout file: `[res+0x10]` = SWIF (hooked) |
+| 0x32e3c0 | `ObjMinnadeMenu` init (hooked): +0x1c8 scene player, +0x200 state machine, +0x209 first cursor, +0x340 cursor, +0x358 players, +0x35c CPUs |
+| 0x3301e0 / 0x330ce0 / 0x330920 | states: choosing / mode selection (our set-up instead) / player window. Events -3 enter, -4 leave, 0 frame; **-1 and -2 must stay unhandled (0x465310) or the state machine loops forever** |
+| 0x32f390 | starts the chosen mode after the player window (hooked) |
+| 0x3ec780 | set state |
+| 0x1d416d0 / 0x1d41708 / 0x1d417b0 | tables for 7 panels: names, help texts, cursor steps (replaced by tables of 8) |
+| 0x422930 | text lookup by key (hooked; `tetris_better` replaces its caller 0x424180) |
+| texture object | +0x48 shader view (owned), +0x38 the same pointer, +0x40 texture |
+
+Text uses the game's own font (`scalablefont/MikadoBold.pac`), read at run time; Segoe UI if that fails.
 
 State 5 also appears briefly after every round, so "match over" needs state 5 *and* a player with enough sets.
 Menus read pads and keyboard below the logical layer; the overlay therefore withholds input at XInput and the

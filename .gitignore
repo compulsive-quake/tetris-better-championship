@@ -5,3 +5,4 @@ re/
 __pycache__/
 docs/steam/
 art/make_steam_logo.py
+art/make_championship_art.py
