@@ -14,7 +14,7 @@ multiplayer playlist of modes for 2 to 4 players, with trophies for every game a
 
 > Worried about bans? See [Will I get banned?](#will-i-get-banned).
 > Looking for custom gamepad presets? That is a separate mod:
-> [tetris-better](https://github.com/compulsive-quake/tetris-better). The two work alone or together.
+> [tetris-better-controls](https://github.com/compulsive-quake/tetris-better-controls). The two work alone or together.
 
 ## Install
 
@@ -105,7 +105,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1   # -> build\xinput1_3.dll
 ```
 
 The repo also contains the source of the presets mod (`dinput8.dll` and its editor), and the build makes those
-too. Their releases and documentation are in [tetris-better](https://github.com/compulsive-quake/tetris-better).
+too. Their releases and documentation are in [tetris-better-controls](https://github.com/compulsive-quake/tetris-better-controls).
 
 From Git Bash, `./build.sh` builds and `./install.sh` copies **both** mods into the game folder
 (`./install.sh uninstall` removes both). Set `PPT2_DIR` if the game is not in the default Steam library.

@@ -1,4 +1,4 @@
-// tetris-better: custom gamepad control presets for Puyo Puyo Tetris 2 (Steam, patch 1.34).
+// tetris-better-controls: custom gamepad control presets for Puyo Puyo Tetris 2 (Steam, patch 1.34).
 //
 // Up to 7 custom presets are read from tetris_better_profiles.ini in the game folder (written by
 // tetris_better_editor.exe) and appear after "One-Hand" in Options > Gamepad Controls and in the
@@ -577,7 +577,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
         wcscpy(g_profiles_path, g_dir);
         wcscat(g_profiles_path, PROFILES_FILE_NAME);
         DeleteFileW(g_log_path);
-        logf("tetris-better loaded, exe base %p", (void *)g_base);
+        logf("tetris-better-controls loaded, exe base %p", (void *)g_base);
         HANDLE t = CreateThread(NULL, 0, patch_thread, NULL, 0, NULL);
         if (t) CloseHandle(t);
     }

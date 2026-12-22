@@ -223,7 +223,7 @@ static void put_wide(Buf *b, const wchar_t *w, int escape) {
 
 int profiles_save_file(const wchar_t *path, const ProfileSet *set) {
     Buf b = {0};
-    puts_(&b, "; tetris-better custom controller profiles (edit with tetris_better_editor.exe).\r\n"
+    puts_(&b, "; tetris-better-controls custom controller profiles (edit with tetris_better_editor.exe).\r\n"
               "; Buttons: Up Down Left Right A B X Y LB RB LT RT. Up to two per action, comma separated.\r\n"
               "; Up to 7 profiles. They appear after One-Hand in Options > Gamepad Controls.\r\n");
     for (int i = 0; i < set->count; i++) {

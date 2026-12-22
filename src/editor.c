@@ -1,4 +1,4 @@
-// tetris_better_editor.exe: edits the custom controller profiles that the tetris-better mod
+// tetris_better_editor.exe: edits the custom controller profiles that the tetris-better-controls mod
 // (dinput8.dll) loads into Puyo Puyo Tetris 2. Writes tetris_better_profiles.ini into the game
 // folder; the running game picks up changes the next time Options > Gamepad Controls is opened.
 
@@ -118,7 +118,7 @@ static void set_status(const wchar_t *fmt, ...) {
 }
 
 static void update_title(void) {
-    SetWindowTextW(g_wnd, g_dirty ? L"tetris-better profile editor *" : L"tetris-better profile editor");
+    SetWindowTextW(g_wnd, g_dirty ? L"tetris-better-controls profile editor *" : L"tetris-better-controls profile editor");
 }
 
 static void mark_dirty(void) {
@@ -276,10 +276,10 @@ static void browse(void) {
             wcscpy(g_game_dir, dir);
             update_folder_label();
             if (!g_dirty || MessageBoxW(g_wnd, L"Load the profiles from this folder? Unsaved changes will be lost.",
-                                        L"tetris-better", MB_YESNO | MB_ICONQUESTION) == IDYES)
+                                        L"tetris-better-controls", MB_YESNO | MB_ICONQUESTION) == IDYES)
                 load_from_disk();
         } else {
-            MessageBoxW(g_wnd, L"PuyoPuyoTetris2.exe was not found in that folder.", L"tetris-better", MB_ICONWARNING);
+            MessageBoxW(g_wnd, L"PuyoPuyoTetris2.exe was not found in that folder.", L"tetris-better-controls", MB_ICONWARNING);
         }
     }
     CoTaskMemFree(pidl);
@@ -406,7 +406,7 @@ static void on_command(int id, int code) {
             if (g_sel < 0) break;
             if (MessageBoxW(g_wnd, L"Delete this profile?\n\nPlayers who picked a later profile will move up "
                                    L"one place, and anyone using a removed slot falls back to Normal.",
-                            L"tetris-better", MB_YESNO | MB_ICONQUESTION) != IDYES)
+                            L"tetris-better-controls", MB_YESNO | MB_ICONQUESTION) != IDYES)
                 break;
             memmove(&g_set.p[g_sel], &g_set.p[g_sel + 1], sizeof(Profile) * (size_t)(g_set.count - g_sel - 1));
             g_set.count--;
@@ -430,7 +430,7 @@ static void on_command(int id, int code) {
         }
         case ID_SAVE: save(); break;
         case ID_REVERT:
-            if (!g_dirty || MessageBoxW(g_wnd, L"Discard unsaved changes?", L"tetris-better",
+            if (!g_dirty || MessageBoxW(g_wnd, L"Discard unsaved changes?", L"tetris-better-controls",
                                         MB_YESNO | MB_ICONQUESTION) == IDYES)
                 load_from_disk();
             break;
@@ -450,7 +450,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CLOSE:
         read_text_fields();
         if (g_dirty) {
-            int r = MessageBoxW(hwnd, L"Save changes before closing?", L"tetris-better",
+            int r = MessageBoxW(hwnd, L"Save changes before closing?", L"tetris-better-controls",
                                 MB_YESNOCANCEL | MB_ICONQUESTION);
             if (r == IDCANCEL || (r == IDYES && !save())) return 0;
         }
@@ -489,7 +489,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     RECT r = {0, 0, S(700), S(500)};
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRect(&r, style, FALSE);
-    g_wnd = CreateWindowExW(0, wc.lpszClassName, L"tetris-better profile editor", style, CW_USEDEFAULT,
+    g_wnd = CreateWindowExW(0, wc.lpszClassName, L"tetris-better-controls profile editor", style, CW_USEDEFAULT,
                             CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, inst, NULL);
     create_controls();
     find_game_dir();
