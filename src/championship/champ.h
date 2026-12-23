@@ -2,7 +2,7 @@
 #include "game.h"
 
 // main.cpp
-extern wchar_t g_dir[MAX_PATH]; // folder of this DLL, with a trailing backslash
+extern wchar_t g_dir[MAX_PATH], g_mod_dir[MAX_PATH]; // the game's folder and ours, with a trailing backslash
 uint32_t input_held();          // logical buttons held by anybody (BTN_*)
 bool input_is_pad();            // the last one came from a pad: name pad buttons, not keys
 enum { BTN_A = 1, BTN_B = 2, BTN_START = 8, BTN_RIGHT = 0x10, BTN_LEFT = 0x20, BTN_UP = 0x40, BTN_DOWN = 0x80,

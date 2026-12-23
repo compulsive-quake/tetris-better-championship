@@ -1,15 +1,17 @@
 #!/usr/bin/env sh
-# Copies both mods into the game folder (or removes them with: ./install.sh uninstall).
+# Copies Championship into the game's mods folder (or removes it with: ./install.sh uninstall).
+# It needs the mod loader: https://github.com/compulsive-quake/tetris-better
 set -e
 cd "$(dirname "$0")"
 GAME="${PPT2_DIR:-/c/Program Files (x86)/Steam/steamapps/common/PuyoPuyoTetris2}"
 [ -f "$GAME/PuyoPuyoTetris2.exe" ] || { echo "game not found in $GAME (set PPT2_DIR)"; exit 1; }
+MOD="$GAME/mods/championship"
 if [ "$1" = "uninstall" ]; then
-    rm -f "$GAME/dinput8.dll" "$GAME/tetris_better.log" "$GAME/xinput1_3.dll" "$GAME/championship.log"
-    echo "removed mods from $GAME"
-    echo "If 'X Hard Drop' was selected, pick another preset BEFORE uninstalling, or gamepad controls will not respond."
+    rm -f "$MOD/championship.dll" "$MOD/mod.ini" "$MOD/icon.png"
+    rmdir "$MOD" 2>/dev/null || echo "kept $MOD (saved list and settings)"
+    echo "removed Championship"
 else
-    cp build/dinput8.dll "$GAME/dinput8.dll"
-    cp build/xinput1_3.dll "$GAME/xinput1_3.dll"
-    echo "installed dinput8.dll and xinput1_3.dll to $GAME"
+    mkdir -p "$MOD"
+    cp build/championship/championship.dll build/championship/mod.ini build/championship/icon.png "$MOD/"
+    echo "installed to $MOD"
 fi

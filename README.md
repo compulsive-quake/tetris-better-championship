@@ -18,12 +18,20 @@ multiplayer playlist of modes for 2 to 4 players, with trophies for every game a
 
 ## Install
 
-1. Download `xinput1_3.dll` from the latest [release](https://github.com/compulsive-quake/tetris-better-championship/releases/latest).
-2. Close the game and copy the file next to `PuyoPuyoTetris2.exe`
-   (default: `C:\Program Files (x86)\Steam\steamapps\common\PuyoPuyoTetris2`).
-3. Start the game and open **Multiplayer**.
+1. Close the game and install the [mod loader](https://github.com/compulsive-quake/tetris-better).
+2. Download `championship.zip` from the latest [release](https://github.com/compulsive-quake/tetris-better-championship/releases/latest)
+   and unpack it into the `mods` folder of the game, so that you have `mods\championship\championship.dll`
+   (default game folder: `C:\Program Files (x86)\Steam\steamapps\common\PuyoPuyoTetris2`).
+3. Start the game. The main menu now has a **Mods** tab at the top right. Open it with **Y** (keyboard: **M**) or a click to
+   check that Championship is running.
+4. Open **Multiplayer**: Championship is the first panel.
 
-To uninstall, delete `xinput1_3.dll` (and `championship.ini` and `championship.log`) from the game folder.
+![The Mods tab at the top right of the main menu](docs/championship/mods_tab.png)
+![The Mods window with Championship running](docs/championship/mods_window.png)
+
+**Updating from 1.0:** the loader replaces the old `xinput1_3.dll`. Your list and settings are taken over.
+
+To uninstall, delete the folder `mods\championship`.
 
 ## How to play
 
@@ -55,7 +63,7 @@ players, and crown a champion.
   then score.
 - Quitting a game or backing out of character select pauses the championship: play that game again, or end it.
 - The "Save 1P's replay?" question after the endless modes is skipped, so those replays are not saved.
-- The list and settings are remembered in `championship.ini` in the game folder.
+- The list and settings are remembered in `championship.ini` in the mod's folder.
 
 Available: Versus, Fusion, Swap, Party, Big Bang, Sprint, Marathon, Ultra, Endless Puyo, Endless Fever and
 Tiny Puyo. Skill Battle is not included.
@@ -82,12 +90,12 @@ Releases are built by [GitHub Actions](.github/workflows/build.yml) from the tag
 PC. Each release lists:
 
 - **A build attestation.** It proves the file came from this repo's build. With the
-  [GitHub CLI](https://cli.github.com/): `gh attestation verify xinput1_3.dll --repo compulsive-quake/tetris-better-championship`
+  [GitHub CLI](https://cli.github.com/): `gh attestation verify championship.zip --repo compulsive-quake/tetris-better-championship`
 - **A VirusTotal scan.**
-- **The SHA-256 checksum.** Check yours with `Get-FileHash xinput1_3.dll` in PowerShell.
+- **The SHA-256 checksum.** Check yours with `Get-FileHash championship.zip` in PowerShell.
 
 A few antivirus engines may flag the file with a generic or heuristic name. That is common for game mods: it is
-a DLL that the game loads in place of a Windows one and that changes the game's code in memory, which is what
+a DLL that changes the game's code in memory, which is what
 some malware does too. The full source is in `src/championship`, and the build is reproducible: building from
 source gives a byte-identical file.
 
@@ -101,25 +109,25 @@ you need the Steam version of Puyo Puyo Tetris 2 (patch 1.34).
 gh repo clone compulsive-quake/tetris-better-championship    # or git clone
 cd tetris-better-championship
 powershell -ExecutionPolicy Bypass -File setup.ps1   # once: downloads Zig 0.17.1 (checksum-verified)
-powershell -ExecutionPolicy Bypass -File build.ps1   # -> build\xinput1_3.dll
+powershell -ExecutionPolicy Bypass -File build.ps1   # -> build\championship
 ```
 
 The repo also contains the source of the presets mod (`dinput8.dll` and its editor), and the build makes those
 too. Their releases and documentation are in [tetris-better-controls](https://github.com/compulsive-quake/tetris-better-controls).
 
-From Git Bash, `./build.sh` builds and `./install.sh` copies **both** mods into the game folder
-(`./install.sh uninstall` removes both). Set `PPT2_DIR` if the game is not in the default Steam library.
+From Git Bash, `./build.sh` builds and `./install.sh` copies Championship into the game's `mods` folder
+(`./install.sh uninstall` removes it). Set `PPT2_DIR` if the game is not in the default Steam library.
 
 ## How it works
 
-The game files are not modified. `xinput1_3.dll` is a proxy that the game loads at startup. It forwards
-to Windows' XInput and changes the game in memory once Steam's DRM has decrypted the code. It compares the code
-it changes with the version it knows; if that differs, Championship stays off and the log says so.
+The game files are not modified. The [mod loader](https://github.com/compulsive-quake/tetris-better) starts
+the mod once Steam's DRM has decrypted the game, and the mod changes the game in memory. It compares the code
+it changes with the version it knows; if that differs, Championship stays off and the Mods menu says so.
 
 The new menu panel is made from the game's own menu files, and the text uses the game's own font. Both are read
 from your installation at run time; the mod contains no SEGA assets. The trophies are drawn by the mod.
 
-A log is written to `championship.log` in the game folder. Supported build: Steam, `patch1_34`. Reverse-engineering
+Messages go to the loader's log, `mods\loader.log`. Supported build: Steam, `patch1_34`. Reverse-engineering
 notes are in [NOTES.md](NOTES.md).
 
 ## Will I get banned?
@@ -133,7 +141,7 @@ notes are in [NOTES.md](NOTES.md).
 - **Local only.** Championship is part of the local Multiplayer menu. It has no online part, contains no network
   code, and does not touch piece randomness, speed or scores.
 - **It is still loaded when you go online.** The DLL stays in memory for as long as the game runs. If you want zero
-  risk in online or ranked play, remove `xinput1_3.dll` first.
+  risk in online or ranked play, remove the loader (`xinput1_3.dll`) first.
 
 **Disclaimer.** This mod is unofficial and not affiliated with or endorsed by SEGA, Valve or The Tetris Company. It
 is provided as is, without warranty of any kind. Use it at your own discretion. The author is not responsible for

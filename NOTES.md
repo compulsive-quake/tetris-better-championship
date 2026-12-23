@@ -62,13 +62,13 @@ format. Preset 9 is then handled by hooks on GetKeyMask, text lookup, the diagra
 functions (temporarily presenting value 15 = Expert, then relabelling) and skill glyphs.
 The character-select picker's two wrap constants become 9.
 
-# Championship mod (`src/championship`, `xinput1_3.dll`)
+# Championship mod (`src/championship`, a module of the mod loader)
 
-The game imports only `XInputEnable` from `xinput1_3.dll`, so a proxy of that DLL loads next to the `dinput8.dll`
-mod. Overlay: Direct2D paints a bitmap when something changes; a quad in a private `ID3DDeviceContextState`
-puts it on the back buffer in `Present`. Build with `-DCHAMP_DEV` for the test harness (`dev.cpp`): pipe
-`\\.\pipe\ppt2champ`, simulated pads, memory access, screenshots, speed-up, Steam stats blocked. That build also stays in the background:
-it never takes focus or the pointer.
+`main.cpp` connects it to the loader (interface: `tetris_better.h`, a copy from the loader's repo), which owns the frame, input
+and `Present` hooks. Overlay: Direct2D paints a bitmap when something changes; a quad in a private `ID3DDeviceContextState`
+puts it on the back buffer in `Present`. For tests, use the loader's
+test build (`sh build.sh dev` there): pipe `\\.\pipe\ppt2_loader`, simulated pads, memory access, screenshots, speed-up, Steam stats
+blocked. It stays in the background: it never takes focus or the pointer.
 
 | RVA | What |
 |---|---|

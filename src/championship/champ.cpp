@@ -61,7 +61,7 @@ static void load_list() {
 }
 void champ_init() {
     InitializeCriticalSection(&g_cs);
-    wcscpy(g_ini, g_dir); wcscat(g_ini, L"championship.ini");
+    wcscpy(g_ini, g_mod_dir); wcscat(g_ini, L"championship.ini");
     load_list();
 }
 

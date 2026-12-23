@@ -35,20 +35,23 @@ jobs:
         shell: bash
         run: |
           cd build
-          sha256sum xinput1_3.dll | tee SHA256SUMS.txt
+          7z a -tzip championship.zip championship
+          sha256sum championship.zip championship/championship.dll | tee SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: championship-${{ github.sha }}
           path: |
-            build/xinput1_3.dll
+            build/championship.zip
             build/SHA256SUMS.txt
 
       - name: Attest build provenance
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: build/xinput1_3.dll
+          subject-path: |
+            build/championship.zip
+            build/championship/championship.dll
 
       - name: Upload to VirusTotal
         if: startsWith(github.ref, 'refs/tags/v')
@@ -58,9 +61,9 @@ jobs:
         run: |
           : > build/virustotal.md
           if [ -z "$VT_API_KEY" ]; then echo "VT_API_KEY not set: skipping"; exit 0; fi
-          curl -sSf -o /dev/null -H "x-apikey: $VT_API_KEY" -F "file=@build/xinput1_3.dll" https://www.virustotal.com/api/v3/files
-          sum=$(sha256sum build/xinput1_3.dll | cut -d' ' -f1)
-          echo "- \`xinput1_3.dll\`: https://www.virustotal.com/gui/file/$sum" >> build/virustotal.md
+          curl -sSf -o /dev/null -H "x-apikey: $VT_API_KEY" -F "file=@build/championship/championship.dll" https://www.virustotal.com/api/v3/files
+          sum=$(sha256sum build/championship/championship.dll | cut -d' ' -f1)
+          echo "- \`championship.dll\`: https://www.virustotal.com/gui/file/$sum" >> build/virustotal.md
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -79,7 +82,7 @@ jobs:
             echo "To check that a file you downloaded is the one this build produced:"
             echo
             echo '```'
-            echo "gh attestation verify xinput1_3.dll --repo $REPO"
+            echo "gh attestation verify championship.zip --repo $REPO"
             echo '```'
             echo
             if [ -s build/virustotal.md ]; then
@@ -93,4 +96,4 @@ jobs:
             cat build/SHA256SUMS.txt
             echo '```'
           } > notes.md
-          gh release create "$TAG" build/xinput1_3.dll --repo "$REPO" --title "$TAG" --notes-file notes.md
+          gh release create "$TAG" build/championship.zip --repo "$REPO" --title "$TAG" --notes-file notes.md

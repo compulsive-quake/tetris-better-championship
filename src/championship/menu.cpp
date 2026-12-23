@@ -197,6 +197,7 @@ static bool patch_layout(uint8_t *raw) {
     return true;
 }
 
+static volatile bool g_ready; // the menu's tables have been extended
 static void *(*orig_Load)(void *res, uint8_t flag);
 static void *hk_Load(void *res, uint8_t flag) { // builds the runtime objects of a layout file
     uint8_t *raw = *(uint8_t **)((uint8_t *)res + 0x10);
@@ -207,7 +208,7 @@ static void *hk_Load(void *res, uint8_t flag) { // builds the runtime objects of
             for (uint32_t i = *(uint32_t *)(t + 8); i; i--, o++) *(uint64_t *)(raw + *o) += (uint64_t)raw;
             *(uint32_t *)(t + 0xc) = 1;
         }
-        if (same((char *)raw + 0x30, "ui_mainmenu_img")) patch_layout(raw);
+        if (g_ready && same((char *)raw + 0x30, "ui_mainmenu_img")) patch_layout(raw);
     }
     return orig_Load(res, flag);
 }
@@ -340,11 +341,12 @@ static void hk_Init(uint8_t *menu, void *a) {
 
 // --- patches --------------------------------------------------------------------------------------
 static bool is(uint32_t rva, const char *hex) {
-    const uint8_t *p = RVA(rva);
-    for (; *hex; hex += 2, p++) { unsigned b; char h[3] = {hex[0], hex[1], 0}; b = strtoul(h, nullptr, 16); if (*p != b) return false; }
-    return true;
+    uint8_t b[32];
+    int n = 0;
+    for (; *hex && n < 32; hex += 2) { char h[3] = {hex[0], hex[1], 0}; b[n++] = (uint8_t)strtoul(h, nullptr, 16); }
+    return code_is(rva, b, n);
 }
-static bool disp_is(uint32_t rva, int at, uint32_t v) { return !memcmp(RVA(rva + at), &v, 4); }
+static bool disp_is(uint32_t rva, int at, uint32_t v) { return code_is(rva + at, &v, 4); }
 
 bool menu_install() {
     // table uses: instruction, offset of its 32-bit displacement, the table it refers to
@@ -362,6 +364,14 @@ bool menu_install() {
     InitializeCriticalSection(&g_cs);
     uint8_t *mem = near_alloc(0x1000);
     if (!mem) return false;
+    // the hooks do nothing until the menu has its extra panel, so stopping here is harmless
+    ok = ok && hook(0x422930, 16, (void *)hk_Text, (void **)&orig_Text);
+    ok = ok && hook(0x32e3c0, 15, (void *)hk_Init, (void **)&orig_Init);
+    ok = ok && hook(0x330ce0, 15, (void *)hk_Pressed, (void **)&orig_Pressed);
+    ok = ok && hook(0x3301e0, 14, (void *)hk_Choose, (void **)&orig_Choose);
+    ok = ok && hook(0x32f390, 15, (void *)hk_Start, (void **)&orig_Start);
+    ok = ok && hook(0x394390, 15, (void *)hk_Load, (void **)&orig_Load);
+    if (!ok) return false;
     // tables of eight
     const char **names = (const char **)mem, **notes = names + 8, **hits = notes + 8;
     int32_t(*nav)[4] = (int32_t(*)[4])(hits + 8);
@@ -393,11 +403,6 @@ bool menu_install() {
     uint8_t j[16]; memset(j, 0x90, 16); j[0] = 0xe9; rel = (int32_t)(c - RVA(0x32efb5)); memcpy(j + 1, &rel, 4);
     patch_code(0x32efb0, j, 16);
 
-    orig_Text = (decltype(orig_Text))hook(0x422930, 16, (void *)hk_Text);
-    orig_Init = (decltype(orig_Init))hook(0x32e3c0, 15, (void *)hk_Init);
-    orig_Pressed = (State)hook(0x330ce0, 15, (void *)hk_Pressed);
-    orig_Choose = (State)hook(0x3301e0, 14, (void *)hk_Choose);
-    orig_Start = (decltype(orig_Start))hook(0x32f390, 15, (void *)hk_Start);
-    orig_Load = (decltype(orig_Load))hook(0x394390, 15, (void *)hk_Load);
+    g_ready = true;
     return true;
 }
