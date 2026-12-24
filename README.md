@@ -8,6 +8,7 @@ multiplayer playlist of modes for 2 to 4 players, with trophies for every game a
 ![The Championship panel in the Multiplayer menu](docs/championship/menu.png)
 
 - Any mix of 11 modes, up to 20 games, in any order
+- Modes of other mods appear by themselves
 - Gold, silver, bronze (and a consolation prize) after every game
 - CPU players can fill empty seats
 - Works with gamepads, keyboard and mouse
@@ -67,6 +68,10 @@ players, and crown a champion.
 
 Available: Versus, Fusion, Swap, Party, Big Bang, Sprint, Marathon, Ultra, Endless Puyo, Endless Fever and
 Tiny Puyo. Skill Battle is not included.
+
+**Modes of other mods** (green in the list) appear by themselves if the mod offers them to the
+[mod loader](https://github.com/compulsive-quake/tetris-better) 2.1 or later. If a mode has a number to choose, such as the lines of
+a Sprint, you are asked when you add it. When a mod is removed, its games stay in your list as "Missing" and are skipped.
 
 Keyboard on the championship screens: arrows, Enter = A, Esc = B, X, S = Y, Space = START. With the mouse: click a game
 to add it, drag entries to reorder them, right-click an entry (or click its cross) to remove it.

@@ -6,7 +6,7 @@ extern const ModeInfo MODES[MODE_COUNT];
 int game_scene();
 void game_goto(int scene);
 void game_setup(int mode, int players, int cpus);
-void game_start(int mode, int players, int cpus);
+void game_characters();                    // then: character select and rules
 
 struct Standing { int rank[4]; };          // 1 = first; tied players share a rank
 void *game_match();                        // the running match, or null

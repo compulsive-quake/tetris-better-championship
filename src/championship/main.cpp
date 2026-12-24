@@ -23,6 +23,7 @@ bool code_is(uint32_t rva, const void *bytes, int n) { return g_tb->original(rva
 uint8_t *near_alloc(size_t n) { return g_tb->near_alloc(n); }
 void patch_code(uint32_t rva, const void *bytes, int n) { g_tb->patch(rva, bytes, n); }
 uint32_t input_held() { return g_tb->buttons(); }
+const TbMode *mod_mode(int i) { return TB_HAS(g_tb, mode) ? g_tb->mode(i) : nullptr; }
 bool input_is_pad() { return g_tb->last_was_pad(); }
 
 static_assert(BTN_A == TB_A && BTN_B == TB_B && BTN_X == TB_X && BTN_Y == TB_Y && BTN_START == TB_START && BTN_VIEW == TB_VIEW && BTN_LB == TB_LB && BTN_RB == TB_RB &&

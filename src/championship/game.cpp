@@ -44,8 +44,7 @@ void game_setup(int mode, int players, int cpus) {
     fn<void (*)(int)>(0x154e50)(m.challenge ? 4 : 3);
 }
 
-void game_start(int mode, int players, int cpus) {
-    game_setup(mode, players, cpus);
+void game_characters() { // after the set-up of a match
     *(short *)RVA(0x1d9e6ec) = 0;          // forget the previous match's way back
     fn<void (*)(int)>(0x469d0)(5);         // scene to go back to
     fn<void (*)(int, int)>(0x46a20)(5, 0);

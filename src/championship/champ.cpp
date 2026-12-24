@@ -19,9 +19,17 @@ static bool g_hud, g_banner, g_dirty;
 static volatile bool g_block;
 static wchar_t g_ini[MAX_PATH + 32];
 
-static int g_list[MAX_GAMES], g_count, g_players = 4, g_cpus;
+// What can be played: the game's own modes, then those that other mods offer through the loader
+struct Choice { wchar_t name[64], with_value[64], question[64]; int own; const TbMode *mod; int value; }; // own: index in MODES, or mod
+static Choice g_choice[MODE_COUNT + 128];
+static int g_choices;
+struct Item { int choice, value; char id[48]; }; // choice -1: the mod that offers it is not there; it stays in the list and is skipped
+static Item g_list[MAX_GAMES], g_play[MAX_GAMES]; // the list on the set-up screen; the games of the running championship
+static int g_count, g_games, g_players = 4, g_cpus;
 static int g_side, g_row, g_pick; // builder cursor: 0 = modes, 1 = playlist
 static bool g_grab, g_drag;                 // moving an entry; with the mouse button held
+static int g_top;                           // first visible row of the modes
+static int g_ask = -1, g_number;            // choosing the number of this mode, on top of the set-up screen
 static bool g_settings;                     // the settings window is open on top of the set-up screen
 enum Fourth { FOURTH_POOP, FOURTH_SAD, FOURTH_NONE, FOURTH_COUNT };
 static const wchar_t *const FOURTH_KEY[FOURTH_COUNT] = {L"poop", L"sad", L"none"}; // in championship.ini
@@ -40,29 +48,73 @@ static int g_reveal;
 
 static void show(Screen s) { g_screen = s; g_dirty = true; g_since = GetTickCount(); g_reveal = 0; g_grab = false; }
 
+static const wchar_t *item_name(const Item &t) { // valid until the fourth call after this one
+    static wchar_t ring[4][80];
+    static int at;
+    wchar_t *o = ring[at = (at + 1) % 4], *e = o + 79;
+    if (t.choice < 0) { swprintf(o, 80, L"Missing: %hs", t.id); return o; }
+    const Choice &c = g_choice[t.choice];
+    if (!c.mod || !c.mod->question) return c.name;
+    wchar_t *w = o;
+    for (const wchar_t *p = c.with_value; *p && w < e; p++) if (*p == L'#') w += swprintf(w, e - w, L"%d", t.value) > 0 ? wcslen(w) : 0; else *w++ = *p;
+    *w = 0;
+    return o;
+}
+static uint32_t choice_colour(int c) { return c < 0 ? 0xff7a6a70 : g_choice[c].mod ? 0xff1f9a8c : MODES[g_choice[c].own].challenge ? 0xff7f7cc8 : 0xffe0607a; }
+static int playable() { int n = 0; for (int i = 0; i < g_count; i++) n += g_list[i].choice >= 0; return n; }
+
+// Modes=13,modes.sprint:80,1   the game's modes as rule numbers, others as id or id:number
 static void save_list() {
-    wchar_t b[MAX_GAMES * 4] = L"", t[16];
-    for (int i = 0; i < g_count; i++) { swprintf(t, 16, L"%hs%d", i ? "," : "", MODES[g_list[i]].rule); wcscat(b, t); }
+    wchar_t b[MAX_GAMES * 64] = L"", t[64];
+    for (int i = 0; i < g_count; i++) {
+        const Item &q = g_list[i];
+        if (q.choice >= 0 && !g_choice[q.choice].mod) swprintf(t, 64, L"%d", MODES[g_choice[q.choice].own].rule);
+        else if (q.value) swprintf(t, 64, L"%hs:%d", q.id, q.value); else swprintf(t, 64, L"%hs", q.id);
+        if (i) wcscat(b, L",");
+        wcscat(b, t);
+    }
     WritePrivateProfileStringW(L"Championship", L"Modes", b, g_ini);
 }
 static void save_settings() { WritePrivateProfileStringW(L"Championship", L"FourthPlace", FOURTH_KEY[g_fourth], g_ini); }
 static void load_list() {
-    wchar_t b[256];
+    static wchar_t b[MAX_GAMES * 64];
     GetPrivateProfileStringW(L"Championship", L"FourthPlace", L"", b, 256, g_ini);
     for (int i = 0; i < FOURTH_COUNT; i++) if (!_wcsicmp(b, FOURTH_KEY[i])) g_fourth = i;
-    GetPrivateProfileStringW(L"Championship", L"Modes", L"", b, 256, g_ini);
-    for (wchar_t *p = b; *p && g_count < MAX_GAMES;) {
-        wchar_t *e;
-        long v = wcstol(p, &e, 10);
-        if (e == p) break;
-        for (int m = 0; m < MODE_COUNT; m++) if (MODES[m].rule == v) g_list[g_count++] = m;
-        p = *e ? e + 1 : e;
+    GetPrivateProfileStringW(L"Championship", L"Modes", L"", b, MAX_GAMES * 64, g_ini);
+    for (wchar_t *p = wcstok(b, L", \t"); p && g_count < MAX_GAMES; p = wcstok(nullptr, L", \t")) {
+        Item q = {-1, 0, ""};
+        wchar_t *colon = wcschr(p, L':'), *e;
+        if (colon) { *colon = 0; q.value = _wtoi(colon + 1); }
+        long rule = wcstol(p, &e, 10);
+        if (e != p && !*e) { // one of the game's own
+            for (int c = 0; c < g_choices; c++) if (!g_choice[c].mod && MODES[g_choice[c].own].rule == rule) q.choice = c;
+            if (q.choice >= 0) { q.value = 0; g_list[g_count++] = q; }
+            continue;
+        }
+        if (!*p || wcslen(p) > 47) continue;
+        for (int i = 0; p[i]; i++) q.id[i] = p[i] < 128 ? (char)p[i] : '?';
+        for (int c = 0; c < g_choices; c++) if (g_choice[c].mod && !strcmp(g_choice[c].mod->id, q.id)) q.choice = c;
+        if (q.choice >= 0) {
+            const TbMode *m = g_choice[q.choice].mod;
+            q.value = q.value < m->min ? m->min : q.value > m->max ? m->max : q.value;
+        } else logf("the list has %s, but no mod offers it", q.id);
+        g_list[g_count++] = q;
+    }
+}
+static void find_modes() {
+    for (int i = 0; i < MODE_COUNT; i++) { Choice &c = g_choice[g_choices++]; c = {}; c.own = i; swprintf(c.name, 64, L"%hs", MODES[i].name); }
+    auto wide = [](const char *a, wchar_t *o) { if (!a || !MultiByteToWideChar(CP_UTF8, 0, a, -1, o, 64)) o[a ? 63 : 0] = 0; };
+    for (int i = 0; const TbMode *m = mod_mode(i); i++) {
+        if (g_choices == sizeof g_choice / sizeof *g_choice) break;
+        Choice &c = g_choice[g_choices++];
+        c = {}; c.mod = m; c.value = m->usual;
+        wide(m->name, c.name); wide(m->with_value, c.with_value); wide(m->question, c.question);
+        logf("found the mode %s", m->id);
     }
 }
 void champ_init() {
     InitializeCriticalSection(&g_cs);
     wcscpy(g_ini, g_mod_dir); wcscat(g_ini, L"championship.ini");
-    load_list();
 }
 
 struct Total { int points, medal[5]; };
@@ -82,14 +134,18 @@ static int overall(int p, int games) {
     return r;
 }
 
+static bool mod_busy() { const TbMode *m = g_choice[g_play[g_game].choice].mod; return m && m->busy && m->busy(); } // still shows its own result
 static void start_game() {
     g_live = g_scored = false;
     show(NONE);
-    logf("game %d of %d: %s", g_game + 1, g_count, MODES[g_list[g_game]].name);
-    game_start(g_list[g_game], g_players, g_cpus);
+    const Item &q = g_play[g_game];
+    const Choice &c = g_choice[q.choice];
+    logf("game %d of %d: %ls", g_game + 1, g_games, item_name(q));
+    if (c.mod) c.mod->setup(q.value, g_players, g_cpus); else game_setup(c.own, g_players, g_cpus);
+    game_characters();
 }
 
-void champ_setup_open() { Lock l; g_setup = SETUP_OPEN; g_side = g_row = 0; g_drag = g_settings = false; g_mx = -1; g_mouse_btn = 0; show(BUILDER); }
+void champ_setup_open() { Lock l; g_setup = SETUP_OPEN; g_side = g_row = 0; g_top = 0; g_ask = -1; g_drag = g_settings = false; g_mx = -1; g_mouse_btn = 0; show(BUILDER); }
 int champ_setup_result() { Lock l; return g_setup; }
 bool champ_running() { Lock l; return g_running; }
 static void close_setup(int result) { save_list(); g_setup = result; show(NONE); }
@@ -97,19 +153,28 @@ void champ_start(int players, int cpus) {
     Lock l;
     g_players = players < 2 ? 2 : players > 4 ? 4 : players;
     g_cpus = cpus < 0 ? 0 : cpus >= g_players ? g_players - 1 : cpus;
-    if (!g_count) return;
+    g_games = 0;
+    for (int i = 0; i < g_count; i++) if (g_list[i].choice >= 0) g_play[g_games++] = g_list[i];
+    if (!g_games) return;
     g_running = true; g_game = 0; memset(g_rank, 0, sizeof g_rank);
     start_game();
 }
 
 // Geometry of the set-up screen, for drawing and for the mouse
 struct Box { float x, y, w, h; bool has(float px, float py) const { return px >= x && py >= y && px < x + w && py < y + h; } };
-static Box mode_box(int i) { return {92, 326 + i * 52.f, 496, 48}; }
+enum { ROWS_MAX = 14 };
+static int rows() { return g_choices < ROWS_MAX ? g_choices : ROWS_MAX; }
+static Box mode_box(int i) { float p = rows() > 11 ? 572.f / rows() : 52; return {92, 326 + (i - g_top) * p, 496, p - 4}; }
+static bool mode_shown(int i) { return i >= g_top && i < g_top + rows(); }
+static const Box MORE[2] = {{484, 256, 48, 48}, {540, 256, 48, 48}}; // scroll up, down
+static void scroll_to(int row) { if (row < g_top) g_top = row; else if (row >= g_top + rows()) g_top = row - rows() + 1; }
 static Box item_box(int i) { return {692 + (i / 10) * 570.f, 326 + (i % 10) * 48.f, 556, 44}; }
 static const Box PLAY = {1106, 818, 300, 82}, SETTINGS = {1586, 826, 244, 66};
 static const Box DONE = {830, 716, 260, 78};
+static const Box NUMBER = {810, 430, 300, 170}, NUMBER_OK = {800, 690, 320, 104};
+static const Box STEP[4] = {{580, 465, 100, 100}, {695, 465, 100, 100}, {1125, 465, 100, 100}, {1240, 465, 100, 100}};
 static Box tile_box(int i) { return {514 + i * 304.f, 420, 284, 262}; }
-static int hit_mode(float x, float y) { for (int i = 0; i < MODE_COUNT; i++) if (mode_box(i).has(x, y)) return i; return -1; }
+static int hit_mode(float x, float y) { for (int i = g_top; mode_shown(i); i++) if (mode_box(i).has(x, y)) return i; return -1; }
 static int hit_item(float x, float y) { for (int i = 0; i < g_count; i++) if (item_box(i).has(x, y)) return i; return -1; }
 
 static void remove_item(int at) {
@@ -129,12 +194,25 @@ void champ_mouse(float x, float y, Mouse what) { // window thread
         if (what == MOUSE_DOWN) for (int i = 0; i < FOURTH_COUNT; i++) if (tile_box(i).has(x, y) && i != g_fourth) { g_fourth = i; save_settings(); }
         return;
     }
+    if (g_ask >= 0) {
+        if (what == MOUSE_RIGHT) InterlockedOr(&g_mouse_btn, BTN_B);
+        if (what == MOUSE_DOWN && NUMBER_OK.has(x, y)) InterlockedOr(&g_mouse_btn, BTN_A);
+        static const uint32_t K[4] = {BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_UP};
+        if (what == MOUSE_DOWN) for (int i = 0; i < 4; i++) if (STEP[i].has(x, y)) InterlockedOr(&g_mouse_btn, K[i]);
+        return;
+    }
+    if (what == MOUSE_DOWN && g_choices > rows()) for (int i = 0; i < 2; i++) if (MORE[i].has(x, y)) {
+        int to = g_top + (i ? 3 : -3), last = g_choices - rows();
+        g_top = to < 0 ? 0 : to > last ? last : to;
+        if (!mode_shown(g_row)) g_row = g_row < g_top ? g_top : g_top + rows() - 1;
+        return;
+    }
     int m = hit_mode(x, y), it = hit_item(x, y);
     if (what == MOUSE_UP) { g_drag = g_grab = false; return; }
     if (g_drag) { // drag an entry through the list
         if (it < 0 && y > item_box(0).y && item_box(g_count - 1).x <= x && y > item_box(g_count - 1).y) it = g_count - 1; // below the last one
         if (it >= 0 && it != g_pick) {
-            int v = g_list[g_pick], d = it > g_pick ? 1 : -1;
+            Item v = g_list[g_pick]; int d = it > g_pick ? 1 : -1;
             for (int i = g_pick; i != it; i += d) g_list[i] = g_list[i + d];
             g_list[it] = v; g_pick = it;
         }
@@ -159,17 +237,35 @@ static void settings_input(uint32_t k) {
     } else if (k & (BTN_A | BTN_B | BTN_START | BTN_Y)) { g_settings = false; game_sound(k & BTN_B ? "se_sys03_cancel" : "se_sys02_decide"); }
     g_dirty = true;
 }
+static void add_item(int choice, int value) {
+    Item q = {choice, value, ""};
+    if (g_choice[choice].mod) strcpy(q.id, g_choice[choice].mod->id); // the loader allows 47 characters
+    g_list[g_count++] = q; g_pick = g_count - 1;
+}
+static void number_input(uint32_t k) {
+    Choice &c = g_choice[g_ask];
+    int was = g_number, d = (k & BTN_RIGHT ? 1 : 0) - (k & BTN_LEFT ? 1 : 0) + (k & BTN_UP ? 10 : 0) - (k & BTN_DOWN ? 10 : 0);
+    if (k & BTN_X) g_number = c.mod->usual;
+    else g_number = d == 10 && g_number < 10 ? 10 : g_number + d; // from 1 to 10, not 11
+    if (g_number < c.mod->min) g_number = c.mod->min;
+    if (g_number > c.mod->max) g_number = c.mod->max;
+    if (g_number != was) game_sound("se_sys05_cursor");
+    if (k & (BTN_A | BTN_START)) { c.value = g_number; add_item(g_ask, g_number); g_ask = -1; game_sound("se_sys02_decide"); }
+    else if (k & BTN_B) { g_ask = -1; game_sound("se_sys03_cancel"); }
+    g_dirty = true;
+}
 static void builder_input(uint32_t k) {
+    if (g_ask >= 0) { number_input(k); return; }
     if (g_settings) { settings_input(k); return; }
     if (k & BTN_Y) { g_settings = true; g_grab = g_drag = false; g_dirty = true; game_sound("se_sys02_decide"); return; }
     const char *snd = nullptr;
     bool full = false;
     if (k & (BTN_UP | BTN_DOWN)) {
         int d = k & BTN_UP ? -1 : 1;
-        if (!g_side) g_row = (g_row + d + MODE_COUNT) % MODE_COUNT;
+        if (!g_side) scroll_to(g_row = (g_row + d + g_choices) % g_choices);
         else if (g_grab) {
             int to = g_pick + d;
-            if (to >= 0 && to < g_count) { int t = g_list[to]; g_list[to] = g_list[g_pick]; g_list[g_pick] = t; g_pick = to; }
+            if (to >= 0 && to < g_count) { Item t = g_list[to]; g_list[to] = g_list[g_pick]; g_list[g_pick] = t; g_pick = to; }
         } else if (g_count) g_pick = (g_pick + d + g_count) % g_count;
         snd = "se_sys05_cursor";
     }
@@ -180,7 +276,10 @@ static void builder_input(uint32_t k) {
     }
     if (k & BTN_A) {
         if (g_side) g_grab = !g_grab;
-        else if (g_count < MAX_GAMES) { g_list[g_count++] = g_row; g_pick = g_count - 1; }
+        else if (g_count < MAX_GAMES) {
+            const Choice &c = g_choice[g_row];
+            if (c.mod && c.mod->question) { g_ask = g_row; g_number = c.value; } else add_item(g_row, 0);
+        }
         else full = true;
         snd = full ? "se_sys09_bubu" : "se_sys02_decide";
     }
@@ -195,7 +294,7 @@ static void builder_input(uint32_t k) {
         snd = "se_sys03_cancel";
     }
     if (k & BTN_START) {
-        if (g_count) {
+        if (playable()) {
             game_sound("se_sys00_decide2");
             close_setup(SETUP_PLAY);
             return;
@@ -208,7 +307,7 @@ static void builder_input(uint32_t k) {
 static uint32_t pressed_buttons(uint32_t held) { // new presses, and auto-repeat for the directions
     static uint32_t last;
     static DWORD next;
-    uint32_t k = held & ~last, dirs = held & (BTN_UP | BTN_DOWN);
+    uint32_t k = held & ~last, dirs = held & (g_ask >= 0 ? BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT : BTN_UP | BTN_DOWN);
     DWORD now = GetTickCount();
     if (k & dirs) next = now + 350;
     else if (dirs && (int)(now - next) >= 0) { k |= dirs; next = now + 90; }
@@ -218,6 +317,7 @@ static uint32_t pressed_buttons(uint32_t held) { // new presses, and auto-repeat
 
 void champ_tick() {
     Lock l;
+    if (!g_choices) { find_modes(); load_list(); } // the first frame: now all mods have offered their modes
     int scene = game_scene();
     uint32_t held = input_held(), k = pressed_buttons(held);
     k |= (uint32_t)InterlockedExchange(&g_mouse_btn, 0);
@@ -244,7 +344,7 @@ void champ_tick() {
         if (waited < (DWORD)steps * 600 + 900 || !(k & (BTN_A | BTN_START))) break;
         game_sound("se_sys02_decide");
         if (g_screen == CROWN) { g_running = false; show(NONE); game_leave(); }
-        else if (g_game + 1 >= g_count) show(CROWN);
+        else if (g_game + 1 >= g_games) show(CROWN);
         else { g_game++; start_game(); }
         break;
     }
@@ -256,10 +356,15 @@ void champ_tick() {
         else if (m && g_live && game_match_over(m)) {
             if (!g_scored) {
                 g_scored = true; g_since = GetTickCount();
-                Standing s = game_standing(m, g_players);
+                const TbMode *mod = g_choice[g_play[g_game].choice].mod;
+                Standing s = {};
+                bool placed = mod && mod->places && mod->places(s.rank);
+                for (int i = 0; i < g_players; i++) if (s.rank[i] < 1 || s.rank[i] > g_players) placed = false;
+                if (!placed) s = game_standing(m, g_players);
+                else logf("%s: places %d %d %d %d", mod->id, s.rank[0], s.rank[1], s.rank[2], s.rank[3]);
                 for (int i = 0; i < g_players; i++) { g_rank[g_game][i] = s.rank[i]; game_player_name(i, g_players - g_cpus, g_name[i]); }
                 g_dirty = true;
-            } else if (waited > 3000) show(WALL); // let the winner celebrate (and the game save) first
+            } else if (waited > 3000 && !mod_busy()) show(WALL); // let the winner celebrate (and the game save) first
         }
         break;
     }
@@ -293,6 +398,10 @@ static const wchar_t *ORD[5] = {L"", L"1st", L"2nd", L"3rd", L"4th"};
 
 static void caption(const wchar_t *s, float x, float y, float w, float h, float size, uint32_t c = WHITE, Align al = CENTER) {
     cv_text(s, x, y, w, h, size, c, al, INK, size * 0.24f + 2);
+}
+static void fitted(const wchar_t *s, float x, float y, float w, float h, float size, uint32_t c = WHITE, Align al = CENTER) { // names of any length
+    float t = cv_text_width(s, size);
+    caption(s, x, y, w, h, t > w - 12 ? size * (w - 12) / t : size, c, al);
 }
 static void window(float x, float y, float w, float h) { // like "How Many Players?"
     cv_rect(x + 10, y + 12, w, h, 0x50400018);
@@ -339,7 +448,8 @@ static void backdrop(const wchar_t *head, const wchar_t *sub) { // full screens:
     cv_grad(-60, 74, 1110, 108, DEEP, 0xffff5e8e); cv_dots(-60, 74, 1110, 108, 0.45f);
     cv_text(head, 60, 60, 960, 130, 88, WHITE, LEFT, INK, 24, WHITE, 38);
     cv_level();
-    if (sub) cv_text(sub, 1080, 66, 780, 70, 44, WHITE, RIGHT, INK, 12);
+    float t = sub ? cv_text_width(sub, 44) : 0;
+    if (sub) cv_text(sub, 1080, 66, 780, 70, t > 770 ? 44 * 770 / t : 44, WHITE, RIGHT, INK, 12);
 }
 // "[A] Add  [B] Back": key caps with their meaning, centred
 static void prompts(const wchar_t *const (*p)[3], int n, float x, float y, float w) { // pad, keyboard, meaning
@@ -391,6 +501,19 @@ static void draw_settings() {
     button(DONE, L"Done", DONE.has(g_mx, g_my), true, 46);
 }
 
+static void draw_number() { // like the game's pop-ups
+    static const wchar_t *const T[4] = {L"-10", L"-1", L"+1", L"+10"};
+    wchar_t b[16];
+    cv_rect(0, 0, 1920, 1080, 0x90300014);
+    window(510, 250, 900, 580);
+    fitted(g_choice[g_ask].question, 530, 274, 860, 100, 70);
+    for (int i = 0; i < 4; i++) button(STEP[i], T[i], STEP[i].has(g_mx, g_my), true, 40);
+    cv_rect(NUMBER.x, NUMBER.y, NUMBER.w, NUMBER.h, WHITE); cv_rect(NUMBER.x + 6, NUMBER.y + 6, NUMBER.w - 12, NUMBER.h - 12, MAROON);
+    swprintf(b, 16, L"%d", g_number);
+    fitted(b, NUMBER.x, NUMBER.y, NUMBER.w, NUMBER.h, 120, YELLOW);
+    button(NUMBER_OK, L"Add", NUMBER_OK.has(g_mx, g_my), true);
+}
+
 static void draw_builder() {
     wchar_t b[128];
     cv_tilt(-3.5f, 1320, 130); // next to the menu's own "MULTIPLAYER" ribbon
@@ -400,16 +523,20 @@ static void draw_builder() {
 
     window(60, 236, 560, 690);
     caption(L"Add a Game", 60, 250, 560, 66, 50);
-    for (int i = 0; i < MODE_COUNT; i++) {
+    if (g_choices > rows()) for (int i = 0; i < 2; i++) {
+        bool can = i ? g_top + rows() < g_choices : g_top > 0;
+        button(MORE[i], i ? L"\x25BC" : L"\x25B2", MORE[i].has(g_mx, g_my), can, 24);
+    }
+    for (int i = g_top; mode_shown(i); i++) {
         Box q = mode_box(i);
         bool on = !g_side && i == g_row;
         int n = 0;
-        for (int j = 0; j < g_count; j++) n += g_list[j] == i;
-        row(q, on, MODES[i].challenge ? 0xff7f7cc8 : 0xffe0607a);
-        swprintf(b, 128, L"%hs", MODES[i].name);
-        caption(b, q.x + 26, q.y, 330, q.h, 34, on ? YELLOW : WHITE, LEFT);
-        if (n) { swprintf(b, 128, L"x%d", n); caption(b, q.x + 370, q.y, 60, q.h, 28, WHITE, RIGHT); }
-        caption(L"+", q.x + 440, q.y - 2, 44, q.h, 44, on ? YELLOW : WHITE);
+        for (int j = 0; j < g_count; j++) n += g_list[j].choice == i;
+        float size = q.h < 44 ? 28 : 34;
+        row(q, on, choice_colour(i));
+        fitted(g_choice[i].name, q.x + 26, q.y, 336, q.h, size, on ? YELLOW : WHITE, LEFT);
+        if (n) { swprintf(b, 128, L"x%d", n); caption(b, q.x + 370, q.y, 60, q.h, size - 4, WHITE, RIGHT); }
+        caption(L"+", q.x + 440, q.y - 2, 44, q.h, size + 8, on ? YELLOW : WHITE);
     }
     window(652, 236, 1208, 690);
     swprintf(b, 128, g_count ? L"Your Championship  -  %d Game%hs" : L"Your Championship", g_count, g_count == 1 ? "" : "s");
@@ -423,16 +550,15 @@ static void draw_builder() {
         Box q = item_box(i);
         bool on = g_side && i == g_pick;
         row(q, on, MAROON);
-        cv_rect(q.x + 3, q.y + 3, 58, q.h - 6, MODES[g_list[i]].challenge ? 0xff7f7cc8 : 0xffe0607a);
+        cv_rect(q.x + 3, q.y + 3, 58, q.h - 6, choice_colour(g_list[i].choice));
         swprintf(b, 128, L"%d", i + 1);
         caption(b, q.x + 3, q.y, 58, q.h, 28);
-        swprintf(b, 128, L"%hs", MODES[g_list[i]].name);
-        caption(b, q.x + 82, q.y, 390, q.h, 31, on ? YELLOW : WHITE, LEFT);
+        fitted(item_name(g_list[i]), q.x + 82, q.y, 400, q.h, 31, g_list[i].choice < 0 ? 0xffb8a4ac : on ? YELLOW : WHITE, LEFT);
         if (on && g_grab) {
             cv_path("M10 0 L20 13 H0 Z M0 19 H20 L10 32 Z", q.x + q.w - 42, q.y + 6, 1, YELLOW, YELLOW, INK, 6);
         } else if (on) cv_path("M3 3 L19 19 M19 3 L3 19", q.x + q.w - 42, q.y + 11, 1, 0, 0, INK, 11), cv_path("M3 3 L19 19 M19 3 L3 19", q.x + q.w - 42, q.y + 11, 1, 0, 0, WHITE, 5);
     }
-    button(PLAY, L"Play!", PLAY.has(g_mx, g_my), g_count > 0);
+    button(PLAY, L"Play!", PLAY.has(g_mx, g_my), playable() > 0);
     button(SETTINGS, L"Settings", SETTINGS.has(g_mx, g_my), true, 40);
 
     static const wchar_t *const LEFT_SIDE[][3] = {{L"A", L"Enter", L"Add"}, {L"X", L"X", L"Undo"}, {L"\x2192", L"\x2192", L"Edit list"}, {L"Y", L"S", L"Settings"}, {L"Start", L"Space", L"Play!"}, {L"B", L"Esc", L"Back"}};
@@ -441,7 +567,9 @@ static void draw_builder() {
     cv_rect(-20, 962, 1960, 90, 0x40000000); cv_rect(-20, 954, 1960, 90, 0xf0fffdfb);
     cv_frame(-20, 962, 1960, 74, 0xff8c8488, 0, 4, true);
     static const wchar_t *const CHOOSING[][3] = {{L"\x2190\x2192", L"\x2190\x2192", L"Choose"}, {L"B", L"Esc", L"Done"}};
-    if (g_settings) { draw_settings(); cv_rect(-20, 954, 1960, 90, 0xf0fffdfb); cv_frame(-20, 962, 1960, 74, 0xff8c8488, 0, 4, true); prompts(CHOOSING, 2, 60, 999, 1800); }
+    static const wchar_t *const NUMBERS[][3] = {{L"\x2190\x2192", L"\x2190\x2192", L"1"}, {L"\x2191\x2193", L"\x2191\x2193", L"10"}, {L"X", L"X", L"Usual"}, {L"A", L"Enter", L"Add"}, {L"B", L"Esc", L"Back"}};
+    if (g_ask >= 0) { draw_number(); cv_rect(-20, 954, 1960, 90, 0xf0fffdfb); cv_frame(-20, 962, 1960, 74, 0xff8c8488, 0, 4, true); prompts(NUMBERS, 5, 60, 999, 1800); }
+    else if (g_settings) { draw_settings(); cv_rect(-20, 954, 1960, 90, 0xf0fffdfb); cv_frame(-20, 962, 1960, 74, 0xff8c8488, 0, 4, true); prompts(CHOOSING, 2, 60, 999, 1800); }
     else if (g_grab) prompts(GRABBED, 2, 60, 999, 1800); else if (g_side) prompts(LIST_SIDE, 6, 60, 999, 1800); else prompts(LEFT_SIDE, 6, 60, 999, 1800);
 }
 
@@ -454,7 +582,7 @@ static void footer(const wchar_t *what) {
 static void draw_wall() {
     wchar_t b[128], sub[128];
     int games = g_game + 1;
-    swprintf(sub, 128, L"Game %d of %d: %hs", games, g_count, MODES[g_list[g_game]].name);
+    swprintf(sub, 128, L"Game %d of %d: %ls", games, g_games, item_name(g_play[g_game]));
     backdrop(L"Trophy Wall", sub);
     float w = 440, x0 = 960 - (g_players * (w + 20) - 20) / 2;
     for (int i = 0; i < g_players; i++) {
@@ -485,7 +613,7 @@ static void draw_wall() {
         caption(b, x, 884, w, 80, 58, YELLOW);
     }
     if (g_reveal >= g_players) {
-        if (games < g_count) swprintf(b, 128, L"Next game: %hs", MODES[g_list[games]].name); else wcscpy(b, L"Crown the champion!");
+        if (games < g_games) swprintf(b, 128, L"Next game: %ls", item_name(g_play[games])); else wcscpy(b, L"Crown the champion!");
         footer(b);
     }
 }
@@ -495,8 +623,8 @@ static void draw_crown() {
     backdrop(L"Final Results", nullptr);
     if (g_reveal) confetti(170, 0, 0, 1920, 1000, 15);
     int order[4] = {0, 1, 2, 3}, winners = 0;
-    for (int i = 1; i < g_players; i++) for (int j = i; j && overall(order[j], g_count) < overall(order[j - 1], g_count); j--) { int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
-    for (int i = 0; i < g_players; i++) if (overall(i, g_count) == 1) {
+    for (int i = 1; i < g_players; i++) for (int j = i; j && overall(order[j], g_games) < overall(order[j - 1], g_games); j--) { int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
+    for (int i = 0; i < g_players; i++) if (overall(i, g_games) == 1) {
         if (winners++) wcscat(b, L" & ");
         wcscat(b, g_name[i]);
     }
@@ -506,8 +634,8 @@ static void draw_crown() {
         cv_text(winners > 1 ? L"share the championship!" : L"is the champion!", 160, 366, 1600, 70, 56, WHITE, CENTER, INK, 16, WHITE, 26);
     }
     for (int i = 0; i < g_players; i++) {
-        int p = order[i], r = overall(p, g_count);
-        Total t = total(p, g_count);
+        int p = order[i], r = overall(p, g_games);
+        Total t = total(p, g_games);
         float y = 474 + i * 126.f;
         window(240, y, 1440, 112);
         if (r == 1) cv_frame(236, y - 4, 1448, 120, YELLOW, 0, 8);
@@ -527,10 +655,10 @@ static void draw_paused() {
     cv_clear(0x90300014);
     window(460, 310, 1000, 450);
     caption(L"Championship Paused", 480, 334, 960, 90, 66);
-    swprintf(b, 128, L"Game %d of %d: %hs", g_game + 1, g_count, MODES[g_list[g_game]].name);
+    swprintf(b, 128, L"Game %d of %d: %ls", g_game + 1, g_games, item_name(g_play[g_game]));
     Box q = {540, 446, 840, 84};
     row(q, false, MAROON);
-    caption(b, q.x, q.y, q.w, q.h, 46);
+    fitted(b, q.x, q.y, q.w, q.h, 46);
     static const wchar_t *const P[][3] = {{L"A", L"Enter", L"Play this game"}}, *const E[][3] = {{L"X", L"X", L"End the championship"}};
     prompts(P, 1, 480, 598, 960); prompts(E, 1, 480, 682, 960);
 }
@@ -581,20 +709,20 @@ void champ_draw() {
         cv_rect(30, 1008, 720, 60, WHITE, 10); cv_rect(35, 1013, 710, 50, INK, 7);
         cv_grad(38, 1016, 704, 44, PINK, DEEP, 5); cv_dots(38, 1016, 704, 44, 0.25f);
         cv_sprite(SPR_GOLD, 44, 1012, 52);
-        swprintf(b, 128, L"Championship game %d of %d: %hs", g_game + 1, g_count, MODES[g_list[g_game]].name);
-        caption(b, 108, 1008, 620, 60, 32, WHITE, LEFT);
+        swprintf(b, 128, L"Championship game %d of %d: %ls", g_game + 1, g_games, item_name(g_play[g_game]));
+        fitted(b, 108, 1008, 620, 60, 32, WHITE, LEFT);
     }
 }
 
 #ifdef CHAMP_DEV
-void champ_test_init() { InitializeCriticalSection(&g_cs); }
+void champ_test_init() { InitializeCriticalSection(&g_cs); find_modes(); }
 void champ_test_state(int screen, int players, int games, int side, int fourth, int settings) { // for looking at the screens without the game
-    g_players = players; g_cpus = 1; g_count = games; g_game = games > 2 ? games / 2 : games - 1; g_side = side; g_pick = 1; g_row = 2;
+    g_players = players; g_cpus = 1; g_count = g_games = games; g_game = games > 2 ? games / 2 : games - 1; g_side = side; g_pick = 1; g_row = 2;
     static const wchar_t *const N[4] = {L"1P", L"2P", L"3P", L"4P"};
     for (int i = 0; i < 4; i++) wcscpy(g_name[i], N[i]);
     if (screen == CROWN) g_game = games - 1;
-    for (int g = 0; g < games; g++) { g_list[g] = g * 3 % MODE_COUNT; for (int i = 0; i < 4; i++) g_rank[g][i] = 1 + (i + g * g) % players; }
-    g_fourth = fourth; g_settings = settings;
+    for (int g = 0; g < games; g++) { { Item q = {(g * 3 + 2) % g_choices, 80, ""}; g_list[g] = g_play[g] = q; } for (int i = 0; i < 4; i++) g_rank[g][i] = 1 + (i + g * g) % players; }
+    g_fourth = fourth; g_settings = settings == 1; g_ask = settings == 2 ? MODE_COUNT : -1; g_number = 80; if (settings == 3) { g_list[2].choice = -1; strcpy(g_list[2].id, "gone.mode"); }
     g_screen = (Screen)screen; g_reveal = players; g_banner = g_hud = screen == NONE;
 }
 #endif
