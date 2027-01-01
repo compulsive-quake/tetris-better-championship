@@ -135,14 +135,14 @@ static int overall(int p, int games) {
 }
 
 static bool mod_busy() { const TbMode *m = g_choice[g_play[g_game].choice].mod; return m && m->busy && m->busy(); } // still shows its own result
-static void start_game() {
+static void start_game(bool choose) { // choose = show character select even if everybody has picked
     g_live = g_scored = false;
     show(NONE);
     const Item &q = g_play[g_game];
     const Choice &c = g_choice[q.choice];
     logf("game %d of %d: %ls", g_game + 1, g_games, item_name(q));
     if (c.mod) c.mod->setup(q.value, g_players, g_cpus); else game_setup(c.own, g_players, g_cpus);
-    game_characters();
+    game_open(g_players, choose);
 }
 
 void champ_setup_open() { Lock l; g_setup = SETUP_OPEN; g_side = g_row = 0; g_top = 0; g_ask = -1; g_drag = g_settings = false; g_mx = -1; g_mouse_btn = 0; show(BUILDER); }
@@ -157,7 +157,8 @@ void champ_start(int players, int cpus) {
     for (int i = 0; i < g_count; i++) if (g_list[i].choice >= 0) g_play[g_games++] = g_list[i];
     if (!g_games) return;
     g_running = true; g_game = 0; memset(g_rank, 0, sizeof g_rank);
-    start_game();
+    game_forget_picks();
+    start_game(true);
 }
 
 // Geometry of the set-up screen, for drawing and for the mouse
@@ -334,7 +335,7 @@ void champ_tick() {
         break;
     case PAUSED:
         if (scene != 5) show(NONE);
-        else if (k & (BTN_A | BTN_START)) { game_sound("se_sys02_decide"); start_game(); }
+        else if (k & (BTN_A | BTN_START)) { game_sound("se_sys02_decide"); start_game(true); }
         else if (k & BTN_X) { game_sound("se_sys03_cancel"); g_running = false; show(NONE); logf("ended early"); }
         break;
     case WALL: case CROWN: {
@@ -345,14 +346,14 @@ void champ_tick() {
         game_sound("se_sys02_decide");
         if (g_screen == CROWN) { g_running = false; show(NONE); game_leave(); }
         else if (g_game + 1 >= g_games) show(CROWN);
-        else { g_game++; start_game(); }
+        else { g_game++; start_game(false); }
         break;
     }
     case NONE:
         if (!g_running) break;
         if (scene == 5 && waited > 1000) show(PAUSED); // somebody backed out or quit the match
         else if (scene == 3) { g_running = false; show(NONE); }
-        else if (m && (st == 1 || st == 2) && !g_scored) g_live = true;
+        else if (m && (st == 1 || st == 2) && !g_scored) { if (!g_live) game_keep_picks(g_players); g_live = true; }
         else if (m && g_live && game_match_over(m)) {
             if (!g_scored) {
                 g_scored = true; g_since = GetTickCount();

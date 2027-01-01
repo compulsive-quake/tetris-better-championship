@@ -44,11 +44,57 @@ void game_setup(int mode, int players, int cpus) {
     fn<void (*)(int)>(0x154e50)(m.challenge ? 4 : 3);
 }
 
-void game_characters() { // after the set-up of a match
+// What character select (scene 8) writes into the players' slots. Setting a match up resets it.
+enum { SLOTS = 0x1d7e718, SLOT_SIZE = 0xc0, TEAM = 0x3c00, TETRIS = 0x4000 };
+struct Picks { uint16_t flags, chara5a, style; uint8_t chara, controls; };
+static Picks g_picks[4];
+static bool g_picked, g_picked_battle; // playstyle and team are only asked for in battles
+static uint8_t *slot(int i) { return RVA(SLOTS + SLOT_SIZE * i); }
+static uint16_t &word(uint8_t *s, int at) { return *(uint16_t *)(s + at); }
+static bool is_battle() { return *(int *)RVA(0x1d7e6c0) != 6; }
+
+void game_forget_picks() { g_picked = g_picked_battle = false; }
+void game_keep_picks(int players) {
+    bool battle = is_battle();
+    for (int i = 0; i < players; i++) {
+        uint8_t *s = slot(i);
+        Picks &p = g_picks[i];
+        uint16_t flags = word(s, 0x50), style = word(s, 0x5c);
+        if (!battle) { // the rule dictates these two: stay with what was picked for a battle
+            flags = (uint16_t)((flags & ~TEAM) | (p.flags & TEAM));
+            style = (uint16_t)((style & ~TETRIS) | (p.style & TETRIS));
+        }
+        p = {flags, word(s, 0x5a), style, s[0x60], s[0xbb]};
+    }
+    g_picked = true;
+    if (battle) g_picked_battle = true;
+}
+static void use_picks(int players) {
+    bool battle = is_battle();
+    int rule = *(int *)RVA(0x1d7e6c8);
+    for (int i = 0; i < players; i++) {
+        uint8_t *s = slot(i);
+        const Picks &p = g_picks[i];
+        uint16_t team = p.flags & TEAM, style = p.style;
+        if (!battle) { // as character select does it
+            team = players > 2 ? (uint16_t)((i + 1) << 10) : 0;
+            style = (uint16_t)((style & ~TETRIS) | (rule >= 12 && rule <= 14 ? TETRIS : 0));
+        } else if (!g_picked_battle) { team = 0; style = (uint16_t)((style & ~TETRIS) | (word(s, 0x5c) & TETRIS)); }
+        word(s, 0x50) = (uint16_t)((word(s, 0x50) & ~TEAM) | team);
+        word(s, 0x5a) = p.chara5a; // goes with the character, like the low bits of 0x5c
+        word(s, 0x5c) = style;
+        s[0x60] = p.chara;
+        s[0xbb] = p.controls;
+    }
+}
+
+void game_open(int players, bool choose) {
+    if (g_picked) use_picks(players);
     *(short *)RVA(0x1d9e6ec) = 0;          // forget the previous match's way back
     fn<void (*)(int)>(0x469d0)(5);         // scene to go back to
     fn<void (*)(int, int)>(0x46a20)(5, 0);
-    game_goto(8);                          // character select + rules
+    bool known = g_picked && (g_picked_battle || !is_battle());
+    game_goto(choose || !known ? 8 : 12);  // character select, or straight to the rules
 }
 
 void game_leave() {

@@ -75,9 +75,9 @@ blocked. It stays in the background: it never takes focus or the pointer.
 | 0x461f0 | per-frame scene tick (hooked) |
 | 0x1d9e6dc / 0x1d9e6ec / 0x1d9e700 | current scene / return-stack top (i16) / stack |
 | 0x460a0 / 0x469d0 / 0x46a20 | request scene / push return scene / set next-scene slot |
-| scenes | 3 title, 5 menus, 8 character select + rules, 12 loading, 32 battle (4P), 33 Challenge (4P) |
+| scenes | 3 title, 5 menus, 8 character select, 12 rules (B goes to 8), 32 battle (4P), 33 Challenge (4P) |
 | 0x1d7e6c0 | match config: +0 type (1 versus, 6 multiplayer challenge), +8 rule |
-| 0x1d7e718 | player slots, stride 0xC0, +0 name |
+| 0x1d7e718 | player slots, stride 0xC0, +0 name, +0x50 bits 3-6 CPU number and 10-13 team, +0x5a / +0x5c low bits from the character's table, +0x5c bit 14 Tetris, bit 15 other voice, +0x60 character, +0xbb controls. Reset by the match set-up, written by scene 8, which changes nothing else a match needs: from game 2 on we restore them and go to scene 12 |
 | 0x47370 / 0x46fd0 | set up a multiplayer Challenge / battle rule |
 | 0x2a71d0, 0x154e60, 0x1eb1218, 0x154e50 | rich presence and menu state the menus set before scene 8 |
 | rules | 1 Versus, 2 Swap, 3 Big Bang, 4 Party, 9 Fusion, 0 Fever, 10 Tiny, 11 Endless Puyo, 12 Marathon, 13 Sprint, 14 Ultra |

@@ -44,7 +44,8 @@ players, and crown a champion.
 2. Pick games on the left with **A**. Add the same one again to play it more than once (up to 20 games).
    Press right to reorder (**A** picks up and drops) or remove (**X**).
 3. Press **START** or choose **Play!**, then set players and CPUs in the usual "How Many Players?" window.
-   Everybody confirms characters and rules before each game, as usual.
+   Everybody picks a character and controls before the first game and keeps them for the whole championship. Later
+   games start at the rules screen: press **A** to play, or **B** to go back and change characters or controls.
 
 ![Building a championship](docs/championship/setup.png)
 
@@ -62,6 +63,8 @@ players, and crown a champion.
 - Players who tie in a game get the same trophy, like the game's own "1st" badges.
 - In battle modes, places are decided by sets, then rounds won, then who lasted longest in the final round,
   then score.
+- Puyo or Tetris and the teams are only asked for in battle modes. If the list starts with Challenge modes, character
+  select appears once more before the first battle, with everybody's picks already in place.
 - Quitting a game or backing out of character select pauses the championship: play that game again, or end it.
 - The "Save 1P's replay?" question after the endless modes is skipped, so those replays are not saved.
 - The list and settings are remembered in `championship.ini` in the mod's folder.
